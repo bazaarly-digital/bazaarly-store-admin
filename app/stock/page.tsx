@@ -1,122 +1,130 @@
 'use client'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
-import { Upload, Save, Download, Search, ChevronDown, ChevronUp } from 'lucide-react'
+import { Upload, Save, Download, Search, ChevronDown, ChevronUp, RefreshCw, X } from 'lucide-react'
 
 interface VariantStock {
-  id: string
-  colour: string
-  colour_hex: string
-  stock: number
-  newStock: number
-  changed: boolean
+  id: string; colour: string; colour_hex: string
+  stock: number; newStock: number; changed: boolean
 }
-
 interface ProductStock {
-  id: string
-  name: string
-  fabric: string
-  category: string
-  totalStock: number
-  variants: VariantStock[]
-  expanded: boolean
+  id: string; name: string; fabric: string; category: string
+  totalStock: number; variants: VariantStock[]; expanded: boolean
 }
 
 export default function StockPage() {
   const [products, setProducts] = useState<ProductStock[]>([])
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [search, setSearch] = useState('')
-  const [tab, setTab] = useState<'editor' | 'csv'>('editor')
+  const [loading, setLoading]   = useState(true)
+  const [saving, setSaving]     = useState(false)
+  const [search, setSearch]     = useState('')
+  const [tab, setTab]           = useState<'editor' | 'csv'>('editor')
   const [csvPreview, setCsvPreview] = useState<any[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { loadProducts() }, [])
-
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
-      .from('products')
-      .select('id, name, fabric, stock, categories(name), product_variants(id, colour, colour_hex, stock)')
-      .eq('is_active', true)
-      .order('name')
-    if (data) {
-      setProducts(data.map((p: any) => ({
-        id: p.id,
-        name: p.name,
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select('id, name, fabric, categories(name), product_variants(id, colour, colour_hex, stock)')
+        .order('name')
+      if (error) throw new Error(error.message)
+      setProducts((data || []).map((p: any) => ({
+        id: p.id, name: p.name,
         fabric: p.fabric || '',
         category: p.categories?.name || '',
-        totalStock: (p.product_variants || []).reduce((s: number, v: any) => s + v.stock, 0),
+        totalStock: (p.product_variants || []).reduce((s: number, v: any) => s + (v.stock || 0), 0),
         variants: (p.product_variants || []).map((v: any) => ({
-          id: v.id,
-          colour: v.colour,
+          id: v.id, colour: v.colour,
           colour_hex: v.colour_hex || '#8B1A2B',
-          stock: v.stock,
-          newStock: v.stock,
-          changed: false,
-        })),
+          stock: v.stock || 0, newStock: v.stock || 0, changed: false,
+        })).sort((a: any, b: any) => a.colour.localeCompare(b.colour)),
         expanded: false,
       })))
+    } catch (e: any) {
+      toast.error('Failed to load stock: ' + e.message)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
-  }
+  }, [])
 
-  // Issue 7 fix — update per-variant stock directly
-  const updateVariantStock = (productId: string, variantId: string, value: number) => {
+  useEffect(() => { loadProducts() }, [loadProducts])
+
+  const updateVariant = (productId: string, variantId: string, value: number) => {
+    const safe = Math.max(0, Number.isNaN(value) ? 0 : value)
     setProducts(prev => prev.map(p => {
       if (p.id !== productId) return p
-      const updatedVariants = p.variants.map(v =>
-        v.id === variantId
-          ? { ...v, newStock: Math.max(0, value), changed: v.stock !== Math.max(0, value) }
-          : v
+      const variants = p.variants.map(v =>
+        v.id === variantId ? { ...v, newStock: safe, changed: v.stock !== safe } : v
       )
-      return { ...p, variants: updatedVariants }
+      return { ...p, variants }
     }))
   }
 
-  const toggleExpand = (productId: string) => {
-    setProducts(prev => prev.map(p => p.id === productId ? { ...p, expanded: !p.expanded } : p))
-  }
+  const toggleExpand = (id: string) =>
+    setProducts(prev => prev.map(p => p.id === id ? { ...p, expanded: !p.expanded } : p))
+
+  const expandAll  = () => setProducts(prev => prev.map(p => ({ ...p, expanded: true  })))
+  const collapseAll = () => setProducts(prev => prev.map(p => ({ ...p, expanded: false })))
 
   const saveAll = async () => {
-    const changedVariants: { productId: string; variantId: string; newStock: number }[] = []
-    products.forEach(p => {
-      p.variants.forEach(v => {
-        if (v.changed) changedVariants.push({ productId: p.id, variantId: v.id, newStock: v.newStock })
-      })
-    })
-    if (changedVariants.length === 0) { toast.error('No changes to save'); return }
+    const changed = products.flatMap(p =>
+      p.variants.filter(v => v.changed).map(v => ({ variantId: v.id, newStock: v.newStock }))
+    )
+    if (changed.length === 0) { toast.error('No changes to save'); return }
     setSaving(true)
     try {
-      // Parallel updates — all variants at once instead of sequential loop
-      await Promise.all(
-        changedVariants.map(cv =>
-          supabase.from('product_variants').update({ stock: cv.newStock }).eq('id', cv.variantId)
-        )
+      const results = await Promise.all(
+        changed.map(c => supabase.from('product_variants').update({ stock: c.newStock }).eq('id', c.variantId))
       )
-      toast.success(`${changedVariants.length} variant${changedVariants.length > 1 ? 's' : ''} updated!`)
+      const errors = results.filter(r => r.error)
+      if (errors.length > 0) {
+        toast.error(`${errors.length} update(s) failed — check console`)
+        console.error(errors.map(r => r.error))
+      } else {
+        toast.success(`${changed.length} variant${changed.length > 1 ? 's' : ''} updated!`)
+      }
       loadProducts()
     } catch (e: any) { toast.error('Save failed: ' + e.message) }
     setSaving(false)
   }
 
-  const handleCSVFile = (file: File) => {
+  const downloadTemplate = () => {
+    const rows = ['Product Name,Colour,New Stock']
+    products.forEach(p =>
+      p.variants.forEach(v => rows.push(`"${p.name}","${v.colour}",${v.stock}`))
+    )
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `skss-stock-${new Date().toISOString().split('T')[0]}.csv`
+    a.click()
+  }
+
+  const handleCSV = (file: File) => {
     const reader = new FileReader()
-    reader.onload = (e) => {
+    reader.onload = e => {
       const text = e.target?.result as string
       const lines = text.trim().split('\n')
+      if (lines.length < 2) { toast.error('CSV appears empty'); return }
       const headers = lines[0].toLowerCase().split(',').map(h => h.trim().replace(/"/g, ''))
-      const nameIdx = headers.findIndex(h => h.includes('name') || h.includes('product'))
+      const nameIdx   = headers.findIndex(h => h.includes('name') || h.includes('product'))
       const colourIdx = headers.findIndex(h => h.includes('colour') || h.includes('color') || h.includes('variant'))
-      const stockIdx = headers.findIndex(h => h.includes('stock') || h.includes('qty'))
-      if (nameIdx === -1 || stockIdx === -1) { toast.error('CSV must have "name" and "stock" columns'); return }
-      const rows = lines.slice(1).map(line => {
-        const cols = line.split(',').map(c => c.trim().replace(/"/g, ''))
-        return { name: cols[nameIdx], colour: colourIdx !== -1 ? cols[colourIdx] : '', stock: parseInt(cols[stockIdx]) || 0 }
-      }).filter(r => r.name)
-      setCsvPreview(rows)
+      const stockIdx  = headers.findIndex(h => h.includes('stock') || h.includes('qty'))
+      if (nameIdx === -1 || stockIdx === -1) {
+        toast.error('CSV must have "Product Name" and "Stock" columns'); return
+      }
+      const parsed = lines.slice(1)
+        .map(line => {
+          const cols = line.split(',').map(c => c.trim().replace(/"/g, ''))
+          const stock = parseInt(cols[stockIdx])
+          return { name: cols[nameIdx], colour: colourIdx !== -1 ? cols[colourIdx] : '', stock }
+        })
+        .filter(r => r.name && !isNaN(r.stock) && r.stock >= 0)
+      if (parsed.length === 0) { toast.error('No valid rows found in CSV'); return }
+      setCsvPreview(parsed)
     }
     reader.readAsText(file)
   }
@@ -125,61 +133,50 @@ export default function StockPage() {
     if (csvPreview.length === 0) return
     setSaving(true)
     let updated = 0, notFound = 0
-    // Fix #8 — run all updates in parallel instead of serial
-    const updatePromises: PromiseLike<void>[] = []
+    const updates: Promise<any>[] = []
     for (const row of csvPreview) {
-      const matchProduct = products.find(p =>
+      const product = products.find(p =>
         p.name.toLowerCase().includes(row.name.toLowerCase()) ||
-        row.name.toLowerCase().includes(p.name.toLowerCase()))
-      if (matchProduct) {
-        if (row.colour) {
-          const matchVariant = matchProduct.variants.find(v =>
-            v.colour.toLowerCase().includes(row.colour.toLowerCase()))
-          if (matchVariant) {
-            updatePromises.push(
-              supabase.from('product_variants').update({ stock: row.stock }).eq('id', matchVariant.id).then(() => { updated++ })
-            )
-          } else notFound++
-        } else {
-          const perVariant = Math.floor(row.stock / Math.max(1, matchProduct.variants.length))
-          matchProduct.variants.forEach(v => {
-            updatePromises.push(
-              supabase.from('product_variants').update({ stock: perVariant }).eq('id', v.id).then(() => {})
-            )
-          })
-          updatePromises.push(
-            supabase.from('products').update({ stock: row.stock }).eq('id', matchProduct.id).then(() => { updated++ })
+        row.name.toLowerCase().includes(p.name.toLowerCase())
+      )
+      if (!product) { notFound++; continue }
+      if (row.colour) {
+        const variant = product.variants.find(v =>
+          v.colour.toLowerCase().includes(row.colour.toLowerCase())
+        )
+        if (variant) {
+          updates.push(
+            supabase.from('product_variants').update({ stock: row.stock }).eq('id', variant.id)
+              .then(() => { updated++ })
           )
-        }
-      } else notFound++
+        } else { notFound++ }
+      } else {
+        // No colour specified — distribute evenly across all variants
+        const perVariant = Math.floor(row.stock / Math.max(1, product.variants.length))
+        product.variants.forEach(v => {
+          updates.push(supabase.from('product_variants').update({ stock: perVariant }).eq('id', v.id))
+        })
+        updated++
+      }
     }
-    await Promise.all(updatePromises)
-    toast.success(`Updated ${updated} rows${notFound > 0 ? `. ${notFound} not found.` : ''}`)
+    await Promise.all(updates)
+    toast.success(`Updated ${updated} products${notFound > 0 ? ` · ${notFound} not found` : ''}`)
     setCsvPreview([])
+    if (fileRef.current) fileRef.current.value = ''
     loadProducts()
     setSaving(false)
   }
 
-  const downloadTemplate = () => {
-    const rows = ['Product Name,Colour,Stock,Notes']
-    products.forEach(p => {
-      if (p.variants.length > 0) {
-        p.variants.forEach(v => rows.push(`"${p.name}","${v.colour}",${v.stock},`))
-      } else {
-        rows.push(`"${p.name}",,${p.totalStock},`)
-      }
-    })
-    const blob = new Blob([rows.join('\n')], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url
-    a.download = 'skss-stock-template.csv'; a.click()
-  }
-
   const filtered = products.filter(p =>
+    !search.trim() ||
     p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.category.toLowerCase().includes(search.toLowerCase()))
+    p.category.toLowerCase().includes(search.toLowerCase()) ||
+    p.fabric.toLowerCase().includes(search.toLowerCase())
+  )
 
   const totalChanges = products.reduce((s, p) => s + p.variants.filter(v => v.changed).length, 0)
+  const outOfStock   = products.filter(p => p.totalStock === 0).length
+  const lowStock     = products.filter(p => p.totalStock > 0 && p.totalStock <= 5).length
 
   return (
     <AdminLayout>
@@ -189,18 +186,40 @@ export default function StockPage() {
             <h1 className="text-2xl font-bold text-gray-900">Stock Management</h1>
             <p className="text-sm text-gray-500 mt-0.5">Update stock per colour variant</p>
           </div>
-          {tab === 'editor' && totalChanges > 0 && (
-            <button type="button" onClick={saveAll} disabled={saving} className="btn btn-primary flex items-center gap-2">
-              <Save size={16} />{saving ? 'Saving...' : `Save ${totalChanges} Changes`}
+          <div className="page-header-actions">
+            <button type="button" onClick={loadProducts} disabled={loading}
+              className="btn btn-secondary flex items-center gap-2">
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
             </button>
-          )}
+            {tab === 'editor' && totalChanges > 0 && (
+              <button type="button" onClick={saveAll} disabled={saving}
+                className="btn btn-primary flex items-center gap-2">
+                <Save size={15} />
+                {saving ? 'Saving...' : `Save ${totalChanges} Change${totalChanges > 1 ? 's' : ''}`}
+              </button>
+            )}
+          </div>
         </div>
 
+        {/* Summary badges */}
+        {!loading && (
+          <div className="flex gap-3 mb-5 flex-wrap">
+            <span className="badge bg-gray-100 text-gray-700">{products.length} products</span>
+            {outOfStock > 0 && <span className="badge bg-red-100 text-red-700">{outOfStock} out of stock</span>}
+            {lowStock > 0 && <span className="badge bg-orange-100 text-orange-700">{lowStock} low stock (≤5)</span>}
+            {totalChanges > 0 && <span className="badge bg-yellow-100 text-yellow-700">{totalChanges} unsaved changes</span>}
+          </div>
+        )}
+
+        {/* Tabs */}
         <div className="flex gap-0 mb-6 border-b border-gray-200">
           {[['editor', '📋 Inline Editor'], ['csv', '📄 CSV Upload']].map(([t, label]) => (
-            <button type="button" key={t} onClick={() => setTab(t as any)}
+            <button key={t} type="button" onClick={() => setTab(t as any)}
               className="px-5 py-3 text-sm font-medium border-b-2 transition-all"
-              style={{ borderBottomColor: tab === t ? 'var(--crimson)' : 'transparent', color: tab === t ? 'var(--crimson)' : '#6B7280' }}>
+              style={{
+                borderBottomColor: tab === t ? 'var(--crimson)' : 'transparent',
+                color: tab === t ? 'var(--crimson)' : '#6B7280',
+              }}>
               {label}
             </button>
           ))}
@@ -208,78 +227,110 @@ export default function StockPage() {
 
         {tab === 'editor' && (
           <>
-            <div className="relative mb-4">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input className="input pl-9" placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} />
+            <div className="flex gap-3 mb-4">
+              <div className="relative flex-1">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input className="input pl-9 pr-8" placeholder="Search by product, category or fabric..."
+                  value={search} onChange={e => setSearch(e.target.value)} />
+                {search && (
+                  <button type="button" onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 hover:bg-gray-100 rounded">
+                    <X size={12} className="text-gray-400" />
+                  </button>
+                )}
+              </div>
+              <button type="button" onClick={expandAll}
+                className="btn btn-secondary btn-sm text-xs">Expand All</button>
+              <button type="button" onClick={collapseAll}
+                className="btn btn-secondary btn-sm text-xs">Collapse</button>
             </div>
 
             {loading ? (
-              <div className="text-center py-12">
-                <div className="inline-block w-8 h-8 border-2 rounded-full animate-spin" style={{ borderColor: 'var(--crimson)', borderTopColor: 'transparent' }} />
+              <div className="space-y-2">
+                {[1,2,3,4].map(i => <div key={i} className="skeleton h-14 rounded-xl" />)}
               </div>
             ) : (
               <div className="space-y-2">
                 {filtered.map(p => {
                   const hasChanges = p.variants.some(v => v.changed)
                   return (
-                    <div key={p.id} className="card overflow-hidden" style={{ borderColor: hasChanges ? '#F59E0B' : undefined }}>
-                      {/* Product header row */}
-                      <div
-                        className="flex items-center gap-4 px-4 py-3 cursor-pointer hover:bg-gray-50"
+                    <div key={p.id} className="card overflow-hidden"
+                      style={{ borderColor: hasChanges ? '#F59E0B' : undefined }}>
+                      <div className="flex items-center gap-4 px-4 py-3 cursor-pointer hover:bg-gray-50"
                         onClick={() => toggleExpand(p.id)}>
-                        <div className="flex-1">
-                          <p className="text-sm font-semibold text-gray-900">{p.name}</p>
-                          <p className="text-xs text-gray-400">{p.category}{p.fabric ? ` · ${p.fabric}` : ''}</p>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-gray-900 truncate">{p.name}</p>
+                          <p className="text-xs text-gray-400">
+                            {p.category}{p.fabric ? ` · ${p.fabric}` : ''}
+                          </p>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className={`text-sm font-bold ${p.totalStock === 0 ? 'text-red-500' : p.totalStock < 5 ? 'text-orange-500' : 'text-green-600'}`}>
-                            {p.totalStock} total
+                        <div className="flex items-center gap-3 flex-shrink-0">
+                          <span className={`text-sm font-bold ${p.totalStock === 0 ? 'text-red-500' : p.totalStock <= 5 ? 'text-orange-500' : 'text-green-600'}`}>
+                            {p.totalStock} units
                           </span>
-                          {hasChanges && <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full font-medium">Unsaved</span>}
-                          <span className="text-xs text-gray-400">{p.variants.length} variant{p.variants.length !== 1 ? 's' : ''}</span>
-                          {p.expanded ? <ChevronUp size={16} className="text-gray-400" /> : <ChevronDown size={16} className="text-gray-400" />}
+                          {hasChanges && (
+                            <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full font-medium">
+                              Unsaved
+                            </span>
+                          )}
+                          <span className="text-xs text-gray-400">
+                            {p.variants.length} colour{p.variants.length !== 1 ? 's' : ''}
+                          </span>
+                          {p.expanded ? <ChevronUp size={15} className="text-gray-400" /> : <ChevronDown size={15} className="text-gray-400" />}
                         </div>
                       </div>
 
-                      {/* Variant rows — Issue 7 fix: per-variant stock editing */}
                       {p.expanded && (
                         <div className="border-t border-gray-100">
                           {p.variants.length === 0 ? (
-                            <p className="text-xs text-gray-400 px-4 py-3">No colour variants found</p>
-                          ) : (
-                            p.variants.map(v => (
-                              <div key={v.id} className="flex items-center gap-4 px-4 py-2.5 border-b last:border-0 border-gray-50"
-                                style={{ background: v.changed ? '#FFFBEB' : 'white' }}>
-                                <div className="w-4 h-4 rounded-full border flex-shrink-0"
-                                  style={{ background: v.colour_hex, borderColor: '#E5E7EB' }} />
-                                <p className="text-sm text-gray-700 flex-1">{v.colour}</p>
-                                <div className="flex items-center gap-3">
-                                  <span className="text-xs text-gray-400">Current: <strong>{v.stock}</strong></span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    value={v.newStock}
-                                    onChange={e => updateVariantStock(p.id, v.id, parseInt(e.target.value) || 0)}
-                                    className="w-24 text-center border rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none"
-                                    style={{ borderColor: v.changed ? '#F59E0B' : '#E5E7EB', background: v.changed ? '#FFFBEB' : 'white' }}
-                                  />
-                                </div>
+                            <p className="text-xs text-gray-400 px-4 py-3">No colour variants — add variants from the product editor</p>
+                          ) : p.variants.map(v => (
+                            <div key={v.id} className="flex items-center gap-4 px-4 py-2.5 border-b last:border-0 border-gray-50"
+                              style={{ background: v.changed ? '#FFFBEB' : 'white' }}>
+                              <div className="w-4 h-4 rounded-full border flex-shrink-0"
+                                style={{ background: v.colour_hex, borderColor: '#E5E7EB' }} />
+                              <p className="text-sm text-gray-700 flex-1">{v.colour}</p>
+                              <div className="flex items-center gap-3">
+                                <span className="text-xs text-gray-400">
+                                  Was: <strong>{v.stock}</strong>
+                                </span>
+                                <input type="number" min="0" step="1"
+                                  value={v.newStock}
+                                  onChange={e => updateVariant(p.id, v.id, parseInt(e.target.value) || 0)}
+                                  className="w-24 text-center border rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none"
+                                  style={{
+                                    borderColor: v.changed ? '#F59E0B' : '#E5E7EB',
+                                    background: v.changed ? '#FFFBEB' : 'white',
+                                  }} />
+                                {v.changed && (
+                                  <button type="button"
+                                    onClick={() => updateVariant(p.id, v.id, v.stock)}
+                                    className="text-xs text-gray-400 hover:text-gray-600" title="Reset">
+                                    <X size={12} />
+                                  </button>
+                                )}
                               </div>
-                            ))
-                          )}
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
                   )
                 })}
-                {filtered.length === 0 && <div className="text-center py-8 text-sm text-gray-500">No products found</div>}
+                {filtered.length === 0 && (
+                  <p className="text-center py-8 text-sm text-gray-400">
+                    {search ? `No products matching "${search}"` : 'No products found'}
+                  </p>
+                )}
               </div>
             )}
 
             {totalChanges > 0 && (
               <div className="sticky bottom-4 mt-4 flex justify-end">
-                <button type="button" onClick={saveAll} disabled={saving} className="btn btn-primary shadow-lg flex items-center gap-2">
-                  <Save size={16} />{saving ? 'Saving...' : `Save ${totalChanges} Changes`}
+                <button type="button" onClick={saveAll} disabled={saving}
+                  className="btn btn-primary shadow-lg flex items-center gap-2">
+                  <Save size={15} />
+                  {saving ? 'Saving...' : `Save ${totalChanges} Change${totalChanges > 1 ? 's' : ''}`}
                 </button>
               </div>
             )}
@@ -289,59 +340,67 @@ export default function StockPage() {
         {tab === 'csv' && (
           <div className="space-y-5">
             <div className="card p-5" style={{ background: 'var(--cream)' }}>
-              <h3 className="font-semibold text-gray-900 mb-3">📋 CSV Instructions</h3>
-              <div className="text-sm text-gray-600 space-y-1">
-                <p>1. Download the template — it has all products and variants pre-filled</p>
-                <p>2. Edit only the <strong>Stock</strong> column for each colour variant</p>
-                <p>3. Save as CSV → upload here → check preview → click Apply</p>
-                <p className="text-xs text-gray-400 mt-2">✅ Per-variant stock supported &nbsp;|&nbsp; ✅ Partial name match works &nbsp;|&nbsp; ❌ No decimals</p>
-              </div>
+              <h3 className="font-semibold text-gray-900 mb-3">CSV Instructions</h3>
+              <ol className="text-sm text-gray-600 space-y-1 list-decimal list-inside">
+                <li>Download the template — pre-filled with all your products and variants</li>
+                <li>Edit only the <strong>New Stock</strong> column</li>
+                <li>Save as CSV → upload → check preview → Apply</li>
+              </ol>
+              <p className="text-xs text-gray-400 mt-2">
+                ✅ Per-variant · ✅ Partial name matching · ❌ Negative stock not allowed
+              </p>
             </div>
 
             <div className="card p-5">
-              <h3 className="font-semibold text-gray-900 mb-2">Step 1 — Download Template</h3>
-              <button type="button" onClick={downloadTemplate} className="btn btn-secondary flex items-center gap-2">
-                <Download size={16} /> Download CSV Template
+              <h3 className="font-semibold text-gray-900 mb-3">Step 1 — Download Template</h3>
+              <button type="button" onClick={downloadTemplate} disabled={loading}
+                className="btn btn-secondary flex items-center gap-2">
+                <Download size={15} /> Download CSV Template
               </button>
             </div>
 
             <div className="card p-5">
               <h3 className="font-semibold text-gray-900 mb-3">Step 2 — Upload Updated CSV</h3>
-              <label className="flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-8 cursor-pointer transition-colors hover:border-red-300" style={{ borderColor: '#E5E7EB' }}>
-                <Upload size={24} className="text-gray-400 mb-2" />
+              <label className="flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-8 cursor-pointer hover:border-red-300 transition-colors"
+                style={{ borderColor: '#E5E7EB' }}>
+                <Upload size={22} className="text-gray-400 mb-2" />
                 <p className="text-sm font-medium text-gray-600">Click to upload CSV</p>
-                <p className="text-xs text-gray-400 mt-1">Must have "Product Name", "Colour" and "Stock" columns</p>
-                <input ref={fileRef} type="file" accept=".csv" className="hidden"
-                  onChange={e => e.target.files?.[0] && handleCSVFile(e.target.files[0])} />
+                <p className="text-xs text-gray-400 mt-1">
+                  Must have "Product Name" and "Stock" columns
+                </p>
+                <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden"
+                  onChange={e => e.target.files?.[0] && handleCSV(e.target.files[0])} />
               </label>
             </div>
 
             {csvPreview.length > 0 && (
               <div className="card p-5">
-                <h3 className="font-semibold text-gray-900 mb-3">Step 3 — Preview & Apply</h3>
+                <h3 className="font-semibold text-gray-900 mb-3">
+                  Step 3 — Preview ({csvPreview.length} rows)
+                </h3>
                 <div className="overflow-auto max-h-64 mb-4 border rounded-lg" style={{ borderColor: '#E5E7EB' }}>
                   <table className="w-full text-sm">
                     <thead style={{ background: 'var(--cream)' }}>
                       <tr>
-                        <th className="text-left px-4 py-2 font-semibold text-gray-600">Product</th>
-                        <th className="text-left px-4 py-2 font-semibold text-gray-600">Colour</th>
-                        <th className="text-center px-4 py-2 font-semibold text-gray-600">New Stock</th>
-                        <th className="text-center px-4 py-2 font-semibold text-gray-600">Status</th>
+                        {['Product','Colour','New Stock','Match'].map(h => (
+                          <th key={h} className="text-left px-4 py-2 font-semibold text-gray-600 text-xs">{h}</th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
                       {csvPreview.map((row, i) => {
                         const match = products.find(p =>
                           p.name.toLowerCase().includes(row.name.toLowerCase()) ||
-                          row.name.toLowerCase().includes(p.name.toLowerCase()))
+                          row.name.toLowerCase().includes(p.name.toLowerCase())
+                        )
                         return (
-                          <tr key={i} style={{ borderTop: '1px solid #F0E8E0', background: i % 2 === 0 ? 'white' : '#FDFAF7' }}>
+                          <tr key={i} className="border-t border-gray-100">
                             <td className="px-4 py-2 text-gray-900">{row.name}</td>
                             <td className="px-4 py-2 text-gray-500">{row.colour || '—'}</td>
-                            <td className="px-4 py-2 text-center font-semibold" style={{ color: 'var(--crimson)' }}>{row.stock}</td>
-                            <td className="px-4 py-2 text-center">
+                            <td className="px-4 py-2 font-semibold" style={{ color: 'var(--crimson)' }}>{row.stock}</td>
+                            <td className="px-4 py-2">
                               {match
-                                ? <span className="text-green-600 text-xs font-medium">✅ Matched</span>
+                                ? <span className="text-green-600 text-xs font-medium">✅ {match.name.slice(0,20)}</span>
                                 : <span className="text-red-500 text-xs">❌ Not found</span>}
                             </td>
                           </tr>
@@ -351,8 +410,10 @@ export default function StockPage() {
                   </table>
                 </div>
                 <div className="flex gap-3">
-                  <button type="button" onClick={() => setCsvPreview([])} className="btn btn-secondary flex-1">Clear</button>
-                  <button type="button" onClick={applyCSV} disabled={saving} className="btn btn-primary flex-1">
+                  <button type="button" onClick={() => { setCsvPreview([]); if (fileRef.current) fileRef.current.value = '' }}
+                    className="btn btn-secondary flex-1">Clear</button>
+                  <button type="button" onClick={applyCSV} disabled={saving}
+                    className="btn btn-primary flex-1">
                     {saving ? 'Applying...' : 'Apply Updates'}
                   </button>
                 </div>
