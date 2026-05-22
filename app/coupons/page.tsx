@@ -359,7 +359,8 @@ export default function CouponsPage() {
 // Defined outside to prevent re-creation on parent renders
 function CouponRow({ c, canManage, onEdit, onToggle, onDelete }: {
   c: any; canManage: boolean
-  onEdit: () => void; onToggle: () => void; onDelete: () => void
+  onEdit: () => void; onToggle: () => Promise<void> | void; onDelete: () => Promise<void> | void
+  key?: any
 }) {
   const expired = isExpired(c.expiry_date)
   const usageCount = c.usage_count ?? 0

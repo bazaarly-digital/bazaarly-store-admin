@@ -173,6 +173,7 @@ function SlideCard({
   overlayStyle: string; textColor: string; isActive: boolean
   onEdit: () => void; onDelete: () => void
   onMoveUp: () => void; onMoveDown: () => void
+  key?: any
 }) {
   const tc = getTextColors(textColor)
   const bg = getOverlayGradient(overlayStyle)
@@ -353,7 +354,7 @@ function SlideEditor({ slide, onUpdate, onClose, cloudName }: {
     setUploadingVideo(false)
   }
 
-  const F = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  const F: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
     <div>
       <label className="text-xs font-medium text-gray-500 mb-1 block">{label}</label>
       {children}
@@ -786,8 +787,10 @@ function BannerEditor({ initial, onSave, onCancel, displayOrder }: {
 
 function BannerListCard({ banner, index, total, onEdit, onDelete, onToggle, onMoveUp, onMoveDown }: {
   banner: BannerRow; index: number; total: number
-  onEdit: () => void; onDelete: () => void; onToggle: () => void
-  onMoveUp: () => void; onMoveDown: () => void
+  onEdit: () => void; onDelete: () => Promise<void> | void
+  onToggle: () => Promise<void> | void; onMoveUp: () => Promise<void> | void
+  onMoveDown: () => Promise<void> | void
+  key?: any
 }) {
   // Memoised so re-parsing doesn't happen on unrelated parent re-renders
   const { slides, slideCount } = useMemo(() => {

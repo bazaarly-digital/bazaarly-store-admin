@@ -406,7 +406,6 @@ export default function PagesPage() {
                   Select text, then click a toolbar button to format. Use H2/H3 for section headings.
                 </p>
                 <RichEditor
-                  key={activeTab}    // re-mount editor when switching tabs so innerHTML is reset
                   value={config[activePage.contentKey] || ''}
                   onChange={val => setConfig(prev => ({ ...prev, [activePage.contentKey!]: val }))}
                 />

@@ -5,10 +5,14 @@ import Sidebar from './Sidebar'
 import { supabase } from '@/lib/supabase'
 
 interface EBState { hasError: boolean; message: string }
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, EBState> {
-  constructor(props: any) {
+class ErrorBoundary extends React.Component<React.PropsWithChildren, EBState> {
+  // Explicit declarations satisfy TypeScript when React types aren't globally available
+  state: EBState = { hasError: false, message: '' }
+  setState!: (state: EBState) => void
+  props!: React.PropsWithChildren
+
+  constructor(props: React.PropsWithChildren) {
     super(props)
-    this.state = { hasError: false, message: '' }
   }
   static getDerivedStateFromError(error: Error): EBState {
     return { hasError: true, message: error.message }
@@ -52,7 +56,7 @@ function MobileTopBar({ unreadCount }: { unreadCount: number }) {
   )
 }
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({ children }: React.PropsWithChildren) {
   const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {

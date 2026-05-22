@@ -10,7 +10,7 @@ const OCCASIONS = ['Wedding','Festive','Casual','Office','Party','Religious','Da
 const ALLOWED_IMAGE_TYPES = ['image/jpeg','image/jpg','image/png','image/webp']
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 
-const F = ({ label, children, col2 }: { label: string; children: React.ReactNode; col2?: boolean }) => (
+const F: React.FC<{ label: string; children: React.ReactNode; col2?: boolean }> = ({ label, children, col2 }) => (
   <div className={col2 ? 'col-span-2' : ''}><label className="text-xs text-gray-600 font-medium mb-1 block">{label}</label>{children}</div>
 )
 
@@ -30,24 +30,22 @@ export default function NewProductPage() {
   const [fabrics, setFabrics] = useState<string[]>(['Silk','Cotton','Georgette','Chiffon','Linen','Organza','Net','Crepe','Tussar','Chanderi','Satin','Velvet','Khadi','Viscose'])
   const [weaveTypes, setWeaveTypes] = useState<string[]>(['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom'])
   const [form, setForm] = useState({ name: '', slug: '', description: '', fabric: '', weaveType: '', originRegion: '', careInstructions: 'Dry clean only', blouseIncluded: false, length: '5.5', weightGrams: '', categoryId: '', originalPrice: '', salePrice: '', discountPercent: '', gstRate: '5', isFeatured: false, isBestseller: false, isActive: true })
+  const [cloudName, setCloudName] = useState<string>('')
 
   useEffect(() => {
     supabase.from('categories').select('id,name').eq('is_active', true).then(({ data }) => setCategories(data || []))
-    supabase.from('site_config').select('value').eq('key', 'fabric_types').single().then(({ data }) => {
-      if (data?.value) try { setFabrics(JSON.parse(data.value)) } catch {}
-    })
+    supabase.from('site_config').select('key,value')
+      .in('key', ['fabric_types','cloudinary_cloud_name'])
+      .then(({ data }) => {
+        data?.forEach((r: any) => {
+          if (r.key === 'fabric_types' && r.value) try { setFabrics(JSON.parse(r.value)) } catch {}
+          if (r.key === 'cloudinary_cloud_name' && r.value) setCloudName(r.value)
+        })
+      })
   }, [])
 
-  const getCloudinaryName = async () => {
-    const { data: cfg } = await supabase.from('site_config').select('key,value').in('key', ['cloudinary_cloud_name'])
-    const config: Record<string, string> = {}
-    cfg?.forEach((c: any) => { config[c.key] = c.value })
-    return config.cloudinary_cloud_name || ''
-  }
-
   const uploadToCloudinary = async (file: File, folder = 'skss/products'): Promise<string> => {
-    const cloudName = await getCloudinaryName()
-    if (!cloudName) return URL.createObjectURL(file)
+    if (!cloudName) { toast.error('Set Cloudinary Cloud Name in Config first'); return '' }
     const fd = new FormData()
     fd.append('file', file)
     fd.append('upload_preset', 'skss_products')
@@ -66,10 +64,8 @@ export default function NewProductPage() {
   const uploadProductImage = async (file: File) => {
     if (!validateImage(file)) return
     setUploading(true)
-    const cloudName = await getCloudinaryName()
     if (!cloudName) {
-      const url = URL.createObjectURL(file)
-      setImages(prev => [...prev, { file, url, publicId: '', isPrimary: prev.length === 0 }])
+      toast.error('Set Cloudinary Cloud Name in Config first')
       setUploading(false); return
     }
     const fd = new FormData()
