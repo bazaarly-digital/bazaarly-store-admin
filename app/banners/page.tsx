@@ -334,10 +334,17 @@ function SlideEditor({
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: '#E5E7EB' }}>
           <button type="button" onClick={onClose}
-            className="p-1.5 hover:bg-gray-100 rounded transition-colors">
+            className="p-1.5 hover:bg-gray-100 rounded transition-colors" title="Discard changes">
             <ArrowLeft size={16} />
           </button>
-          <h2 className="font-semibold text-gray-900 flex-1">Edit Slide</h2>
+          <div className="flex-1">
+            <h2 className="font-semibold text-gray-900">Edit Slide</h2>
+            <p className="text-xs text-gray-400">Changes are not saved until you click Save Slide</p>
+          </div>
+          <button type="button" onClick={onClose}
+            className="btn btn-secondary btn-sm">
+            Discard
+          </button>
           <button type="button" onClick={() => { onUpdate(s); onClose() }}
             className="btn btn-primary flex items-center gap-2 btn-sm">
             <Check size={13} /> Save Slide
@@ -667,7 +674,7 @@ function BannerEditor({
           <button type="button" onClick={handleSave} disabled={saving}
             className="btn btn-primary btn-sm flex items-center gap-2">
             {saving && <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />}
-            {saving ? 'Saving...' : 'Save Banner'}
+            {saving ? 'Saving to database...' : '💾 Save Banner'}
           </button>
         </div>
       </div>
