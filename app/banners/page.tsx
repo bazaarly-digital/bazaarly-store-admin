@@ -14,7 +14,7 @@ import toast from 'react-hot-toast'
 type MediaType = 'image' | 'video'
 
 interface Slide {
-  id:                  string     // local-only UUID for React key
+  id:                  string
   mediaType:           MediaType
   imageUrl:            string
   imageFocus:          string
@@ -27,6 +27,7 @@ interface Slide {
   ctaUrl:              string
   ctaSecondaryLabel:   string
   ctaSecondaryUrl:     string
+  slideDuration:       number   // seconds — for image slides only; videos play to end
 }
 
 interface BannerRow {
@@ -61,6 +62,7 @@ const blankSlide = (): Slide => ({
   heading: '', headingItalic: '', subheading: '',
   badgeText: '', ctaLabel: 'Shop Now', ctaUrl: '/shop',
   ctaSecondaryLabel: '', ctaSecondaryUrl: '',
+  slideDuration: 5,
 })
 
 const OVERLAYS = [
@@ -550,6 +552,37 @@ function SlideEditor({
                   placeholder="/shop?filter=new" />
               </F>
             </div>
+
+            {/* Duration — image slides only */}
+            {s.mediaType === 'image' && (
+              <div className="pt-3 border-t" style={{ borderColor: '#F3F4F6' }}>
+                <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-3">Display Duration</p>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1">
+                    <F label="Seconds to show this slide">
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range" min={2} max={20} step={1}
+                          value={s.slideDuration ?? 5}
+                          onChange={e => setS(p => ({ ...p, slideDuration: Number(e.target.value) }))}
+                          className="flex-1 accent-red-700"
+                          style={{ accentColor: 'var(--crimson)' }}
+                        />
+                        <div className="w-16 text-center">
+                          <span className="text-2xl font-bold" style={{ color: 'var(--crimson)' }}>
+                            {s.slideDuration ?? 5}
+                          </span>
+                          <span className="text-xs text-gray-400 block">seconds</span>
+                        </div>
+                      </div>
+                    </F>
+                  </div>
+                </div>
+                <p className="text-xs text-gray-400 mt-1.5">
+                  For video slides the full video plays before advancing. This setting only applies to image slides.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
