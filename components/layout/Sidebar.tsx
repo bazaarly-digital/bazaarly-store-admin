@@ -157,9 +157,15 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
     <div className="flex flex-col h-full">
       {/* Brand header */}
       <div className="p-4 border-b border-white/10 flex items-center gap-3 flex-shrink-0">
-        <Image src={logoUrl} alt={brandName} width={32} height={32}
-          className="object-contain rounded flex-shrink-0"
-          onError={(e) => { (e.target as HTMLImageElement).src = '/logo.png' }} />
+        {logoUrl && logoUrl !== '/logo.png' ? (
+          <Image src={logoUrl} alt={brandName} width={32} height={32}
+            className="object-contain rounded flex-shrink-0" />
+        ) : (
+          <div className="w-8 h-8 rounded flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
+            style={{ background: 'var(--crimson)' }}>
+            {brandName.split(' ').slice(0,2).map((w: string) => w[0]).join('').toUpperCase()}
+          </div>
+        )}
         <div className="min-w-0">
           <p className="text-white text-sm font-semibold leading-tight truncate">{brandName}</p>
           <p className="text-xs truncate" style={{ color: 'rgba(255,255,255,0.4)' }}>{brandSubtitle}</p>

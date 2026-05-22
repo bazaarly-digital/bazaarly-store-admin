@@ -31,12 +31,14 @@ export default function OrdersPage() {
   const [totalCount, setTotalCount] = useState(0)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Read initial status filter from URL query param (used by dashboard pipeline links)
+  // Read URL param and trigger initial load in one shot to avoid race condition
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     const s = params.get('status') || ''
     setStatusFilter(s)
+    load(1, '', s)
+    setPage(1)
   }, [])
 
   const load = useCallback(async (p: number, s: string, st: string) => {
@@ -90,8 +92,10 @@ export default function OrdersPage() {
     }
   }, [])
 
-  // Load on mount and when status filter changes
+  // Reload when status filter changes (but not on mount — handled by URL param effect above)
+  const didMountRef = useRef(false)
   useEffect(() => {
+    if (!didMountRef.current) { didMountRef.current = true; return }
     load(1, search, statusFilter)
     setPage(1)
   }, [statusFilter])
@@ -167,9 +171,13 @@ export default function OrdersPage() {
                 </div>
               ))
             ) : orders.length === 0 ? (
-              <p className="text-center py-10 text-sm text-gray-400">
-                {search || statusFilter ? 'No orders match your filters' : 'No orders yet'}
-              </p>
+              <div className="text-center py-10">
+                <p className="text-sm text-gray-400 mb-2">{search || statusFilter ? 'No orders match your filters' : 'No orders yet'}</p>
+                {(search || statusFilter) && (
+                  <button type="button" onClick={() => { setSearch(''); setStatusFilter(''); load(1,'','') }}
+                    className="text-xs font-medium" style={{ color: 'var(--crimson)' }}>Clear filters</button>
+                )}
+              </div>
             ) : orders.map(o => (
               <div key={o.id} className="p-4">
                 <div className="flex items-start justify-between mb-1">
@@ -237,9 +245,12 @@ export default function OrdersPage() {
                     </td>
                     <td className="px-5 py-3">
                       {o.payment_method && o.payment_status ? (
-                        <span className={`badge ${o.payment_status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                          {o.payment_method.toUpperCase()} · {o.payment_status}
-                        </span>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-xs font-medium text-gray-700">{o.payment_method.toUpperCase()}</span>
+                          <span className={`badge w-fit ${o.payment_status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                            {o.payment_status}
+                          </span>
+                        </div>
                       ) : (
                         <span className="text-xs text-gray-400">—</span>
                       )}

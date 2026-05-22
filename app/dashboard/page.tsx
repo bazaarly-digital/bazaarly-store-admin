@@ -153,7 +153,7 @@ export default function DashboardPage() {
               },
               {
                 label: 'Revenue',
-                value: stats.revenueAvailable
+                value: loading ? '—' : stats.revenueAvailable
                   ? `₹${stats.totalRevenue.toLocaleString('en-IN')}`
                   : '—',
                 sub: stats.revenueAvailable ? 'Paid orders only' : 'RPC unavailable',

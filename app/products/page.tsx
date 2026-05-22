@@ -72,7 +72,8 @@ export default function ProductsPage() {
     debounceRef.current = setTimeout(() => { setPage(1); load(1, val) }, 400)
   }
 
-  const clearSearch = () => { setSearch(''); setPage(1); load(1, '') }
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const clearSearch = () => { setSearch(''); setPage(1); load(1, ''); searchInputRef.current?.focus() }
 
   const goPage = (p: number) => { setPage(p); load(p, search) }
 
@@ -128,7 +129,7 @@ export default function ProductsPage() {
           <div className="filter-bar">
             <div className="relative flex-1">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input className="input pl-9 pr-8" style={{ height: 36 }}
+              <input ref={searchInputRef} className="input pl-9 pr-8" style={{ height: 36 }}
                 placeholder="Search by product name..."
                 value={search}
                 onChange={e => handleSearch(e.target.value)} />
@@ -212,7 +213,7 @@ export default function ProductsPage() {
                             className="p-1.5 rounded hover:bg-gray-100 transition-colors" title="Edit">
                             <Edit size={14} style={{ color: 'var(--crimson)' }} />
                           </Link>
-                          <button type="button" onClick={() => toggleActive(p.id, p.is_active)}
+                          <button type="button" onClick={() => toggleActive(p.id, p.is_active)} aria-label={p.is_active ? "Deactivate product" : "Activate product"}
                             className="p-1.5 rounded hover:bg-gray-100 transition-colors"
                             title={p.is_active ? 'Hide' : 'Publish'}>
                             {p.is_active ? <EyeOff size={14} className="text-gray-500" /> : <Eye size={14} className="text-gray-500" />}
@@ -231,9 +232,12 @@ export default function ProductsPage() {
               </tbody>
             </table>
             {!loading && products.length === 0 && (
-              <p className="text-center py-12 text-sm text-gray-400">
-                {search ? `No products matching "${search}"` : 'No products yet'}
-              </p>
+              <div className="text-center py-12">
+                <p className="text-sm text-gray-400 mb-3">{search ? `No products matching "${search}"` : 'No products yet'}</p>
+                {search
+                  ? <button type="button" onClick={clearSearch} className="text-xs font-medium" style={{ color: 'var(--crimson)' }}>Clear search</button>
+                  : <a href="/products/new" className="btn btn-primary btn-sm">+ Add First Product</a>}
+              </div>
             )}
           </div>
 
@@ -278,7 +282,7 @@ export default function ProductsPage() {
                     <Link href={`/products/${p.id}`} className="p-2 rounded bg-gray-100">
                       <Edit size={13} style={{ color: 'var(--crimson)' }} />
                     </Link>
-                    <button type="button" onClick={() => toggleActive(p.id, p.is_active)}
+                    <button type="button" onClick={() => toggleActive(p.id, p.is_active)} aria-label={p.is_active ? "Deactivate product" : "Activate product"}
                       className="p-2 rounded bg-gray-100">
                       {p.is_active ? <EyeOff size={13} className="text-gray-500" /> : <Eye size={13} className="text-gray-500" />}
                     </button>

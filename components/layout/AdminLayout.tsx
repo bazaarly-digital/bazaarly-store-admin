@@ -3,6 +3,7 @@ import React from 'react'
 import { useEffect, useState } from 'react'
 import Sidebar from './Sidebar'
 import { supabase } from '@/lib/supabase'
+import { usePathname } from 'next/navigation'
 
 interface EBState { hasError: boolean; message: string }
 class ErrorBoundary extends React.Component<React.PropsWithChildren, EBState> {
@@ -42,11 +43,28 @@ class ErrorBoundary extends React.Component<React.PropsWithChildren, EBState> {
 }
 
 function MobileTopBar({ unreadCount }: { unreadCount: number }) {
+  const pathname = usePathname()
+  const label = pathname === '/dashboard' ? 'Dashboard'
+    : pathname.startsWith('/orders') ? 'Orders'
+    : pathname.startsWith('/products') ? 'Products'
+    : pathname.startsWith('/customers') ? 'Customers'
+    : pathname.startsWith('/categories') ? 'Categories'
+    : pathname.startsWith('/coupons') ? 'Coupons'
+    : pathname.startsWith('/banners') ? 'Banners'
+    : pathname.startsWith('/returns') ? 'Returns'
+    : pathname.startsWith('/reviews') ? 'Reviews'
+    : pathname.startsWith('/stock') ? 'Stock'
+    : pathname.startsWith('/staff') ? 'Staff'
+    : pathname.startsWith('/permissions') ? 'Permissions'
+    : pathname.startsWith('/notifications') ? 'Notifications'
+    : pathname.startsWith('/config') ? 'Config'
+    : pathname.startsWith('/pages') ? 'Pages'
+    : 'Admin Panel'
   return (
-    <div className="md:hidden h-14 flex items-center px-4 border-b sticky top-0 z-30 bg-white shadow-sm"
+    <div className="md:hidden h-14 flex items-center pl-14 pr-4 border-b sticky top-0 z-30 bg-white shadow-sm"
       style={{ borderColor: '#E5E7EB' }}>
       <div className="w-10 flex-shrink-0" />
-      <p className="text-sm font-semibold text-gray-800 flex-1 text-center">Admin Panel</p>
+      <p className="text-sm font-semibold text-gray-800 flex-1 text-center">{label}</p>
       {unreadCount > 0 && (
         <span className="w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center text-xs font-bold flex-shrink-0">
           {unreadCount > 9 ? '9+' : unreadCount}
