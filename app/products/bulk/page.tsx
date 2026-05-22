@@ -71,6 +71,8 @@ export default function BulkProductPage() {
 
   const uploadImage = async (rowId: string, file: File): Promise<string> => {
     if (!cloudName) { toast.error('Set Cloudinary Cloud Name in Config first'); return '' }
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+    if (!allowed.includes(file.type)) { toast.error('Use JPEG, PNG or WebP only'); return '' }
     if (file.size > 10 * 1024 * 1024) { toast.error('Image must be under 10MB'); return '' }
     const fd = new FormData()
     fd.append('file', file)
@@ -154,7 +156,8 @@ export default function BulkProductPage() {
 
     // Use create-product API (service role — bypasses RLS)
     const { data: { session } } = await supabase.auth.getSession()
-    const token = session?.access_token || ''
+    if (!session) { toast.error('Session expired — please log in again'); setSaving(false); return }
+    const token = session.access_token
 
     for (const row of valid) {
       try {
