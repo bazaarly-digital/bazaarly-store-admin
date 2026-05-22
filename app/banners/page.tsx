@@ -876,13 +876,22 @@ export default function BannersPage() {
       const payload = buildPayload(state, banner.display_order)
       const { data, error } = await supabase.from('banners').update(payload).eq('id', state.id).select().single()
       if (error) throw new Error(error.message)
-      setBanners(prev => prev.map(b => b.id === state.id ? data as BannerRow : b))
+      const saved = data as BannerRow
+      // Warn if slides column doesn't exist in DB yet
+      if (saved.slides === undefined && payload.slides) {
+        toast.error('⚠️ Run add-banner-slides.sql in Supabase first — slides data was not saved!', { duration: 8000 })
+      }
+      setBanners(prev => prev.map(b => b.id === state.id ? saved : b))
       toast.success('Banner updated!')
     } else {
       const payload = buildPayload(state, banners.length + 1)
       const { data, error } = await supabase.from('banners').insert(payload).select().single()
       if (error) throw new Error(error.message)
-      setBanners(prev => [...prev, data as BannerRow])
+      const saved = data as BannerRow
+      if (saved.slides === undefined && payload.slides) {
+        toast.error('⚠️ Run add-banner-slides.sql in Supabase first — slides data was not saved!', { duration: 8000 })
+      }
+      setBanners(prev => [...prev, saved])
       toast.success('Banner created!')
     }
     setEditingBanner(null)
