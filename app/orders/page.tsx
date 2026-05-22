@@ -1,11 +1,11 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
-import { Search, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import toast from 'react-hot-toast'
 
-// Status colors — matches orders_status_check DB constraint
 const STATUS_COLORS: Record<string, string> = {
   confirmed:        '#059669',
   shipped:          '#D97706',
@@ -18,6 +18,10 @@ const STATUS_COLORS: Record<string, string> = {
   refunded:         '#059669',
 }
 
+const fmtStatus = (s: string) => s.replace(/_/g, ' ')
+
+const PAGE_SIZE = 30
+
 export default function OrdersPage() {
   const [orders, setOrders] = useState<any[]>([])
   const [search, setSearch] = useState('')
@@ -25,133 +29,259 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
-  const PAGE_SIZE = 30
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const load = async (p = 1, s = search, st = statusFilter) => {
+  // Read initial status filter from URL query param (used by dashboard pipeline links)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const s = params.get('status') || ''
+    setStatusFilter(s)
+  }, [])
+
+  const load = useCallback(async (p: number, s: string, st: string) => {
     setLoading(true)
-    // FIX: server-side pagination — only fetch current page from DB
     const from = (p - 1) * PAGE_SIZE
-    const to = from + PAGE_SIZE - 1
-    let q = supabase.from('orders')
-      .select('*, profiles(full_name, email, phone)', { count: 'exact' })
-      .order('created_at', { ascending: false })
-      .range(from, to)
-    if (st) q = q.eq('status', st)
-    if (s) q = q.or(`order_number.ilike.%${s}%,profiles.full_name.ilike.%${s}%,profiles.email.ilike.%${s}%`)
-    const { data, count } = await q
-    setOrders(data || [])
-    setTotalCount(count || 0)
-    setLoading(false)
+    const to   = from + PAGE_SIZE - 1
+
+    try {
+      let q = supabase
+        .from('orders')
+        .select('id, order_number, total_amount, status, payment_status, payment_method, created_at, profiles(full_name, email, phone)', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(from, to)
+
+      if (st) q = q.eq('status', st)
+
+      // Search by order_number only via DB — searching on joined table columns
+      // in .or() is not supported by Supabase. For name/email search, we do a
+      // two-step: first find matching profile IDs, then filter orders.
+      if (s.trim()) {
+        // Check if it looks like an order number search
+        if (s.trim().startsWith('#') || /^[A-Z0-9\-]+$/i.test(s.trim())) {
+          const term = s.replace('#', '').trim()
+          q = q.ilike('order_number', `%${term}%`)
+        } else {
+          // Name/email search: find profiles first
+          const { data: profiles } = await supabase
+            .from('profiles')
+            .select('id')
+            .or(`full_name.ilike.%${s}%,email.ilike.%${s}%,phone.ilike.%${s}%`)
+            .limit(100)
+          const ids = (profiles || []).map((p: any) => p.id)
+          if (ids.length === 0) {
+            // No matching profiles — try order_number too
+            q = q.ilike('order_number', `%${s}%`)
+          } else {
+            q = q.in('user_id', ids)
+          }
+        }
+      }
+
+      const { data, count, error } = await q
+      if (error) throw new Error(error.message)
+      setOrders(data || [])
+      setTotalCount(count || 0)
+    } catch (e: any) {
+      toast.error('Failed to load orders: ' + e.message)
+      setOrders([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // Load on mount and when status filter changes
+  useEffect(() => {
+    load(1, search, statusFilter)
+    setPage(1)
+  }, [statusFilter])
+
+  // Debounce search — wait 400ms after last keystroke before querying DB
+  const handleSearchChange = (val: string) => {
+    setSearch(val)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      setPage(1)
+      load(1, val, statusFilter)
+    }, 400)
   }
 
-  useEffect(() => { load(1, '', statusFilter) }, [statusFilter])
+  const clearSearch = () => {
+    setSearch('')
+    setPage(1)
+    load(1, '', statusFilter)
+  }
 
-  // Search and pagination are server-side — no client-side filter needed
-  const filtered = orders
+  const goPage = (p: number) => {
+    setPage(p)
+    load(p, search, statusFilter)
+  }
+
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
-  const paginated = orders
 
   return (
     <AdminLayout>
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Orders</h1>
-        <div className="card">
-          <div className="p-4 border-b border-gray-100 flex flex-wrap gap-3 items-center">
-            <div className="relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input className="input pl-9" style={{ height: 36, width: 240 }} placeholder="Search by order #, name, email..." value={search} onChange={e => { const v = e.target.value; setSearch(v); setPage(1); load(1, v, statusFilter) }} />
-            </div>
-            <select className="input" style={{ height: 36, width: 180 }} value={statusFilter} onChange={e => { const v = e.target.value; setStatusFilter(v); setPage(1); load(1, search, v) }}>
-              <option value="">All Statuses</option>
+        <div className="page-header">
+          <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
+          <p className="text-sm text-gray-500">{totalCount > 0 ? `${totalCount.toLocaleString('en-IN')} total` : ''}</p>
+        </div>
 
-              {['confirmed','shipped','delivered','cancelled','return_requested','return_approved','return_rejected','refunded'].map(s => (
-                <option key={s} value={s} className="capitalize">{s.replace(/_/g,' ')}</option>
+        <div className="card">
+          {/* Filters */}
+          <div className="filter-bar">
+            <div className="relative flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                className="input pl-9 pr-8"
+                style={{ height: 36 }}
+                placeholder="Search order #, name, email, phone..."
+                value={search}
+                onChange={e => handleSearchChange(e.target.value)}
+              />
+              {search && (
+                <button type="button" onClick={clearSearch}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 hover:bg-gray-100 rounded">
+                  <X size={12} className="text-gray-400" />
+                </button>
+              )}
+            </div>
+            <select className="input" style={{ height: 36, minWidth: 170 }}
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}>
+              <option value="">All Statuses</option>
+              {['confirmed','shipped','delivered','cancelled','pending','return_requested','return_approved','return_rejected','refunded'].map(s => (
+                <option key={s} value={s} className="capitalize">{fmtStatus(s)}</option>
               ))}
             </select>
           </div>
-          {/* Fix #15 — Mobile card layout for orders */}
+
+          {/* Mobile cards */}
           <div className="md:hidden divide-y divide-gray-100">
-            {paginated.map(o => (
+            {loading ? (
+              [1,2,3].map(i => (
+                <div key={i} className="p-4 space-y-2 animate-pulse">
+                  <div className="skeleton h-3 w-28 rounded" />
+                  <div className="skeleton h-4 w-36 rounded" />
+                  <div className="skeleton h-3 w-20 rounded" />
+                </div>
+              ))
+            ) : orders.length === 0 ? (
+              <p className="text-center py-10 text-sm text-gray-400">
+                {search || statusFilter ? 'No orders match your filters' : 'No orders yet'}
+              </p>
+            ) : orders.map(o => (
               <div key={o.id} className="p-4">
-                <div className="flex items-start justify-between mb-2">
+                <div className="flex items-start justify-between mb-1">
                   <div>
                     <p className="font-mono font-semibold text-xs" style={{ color: 'var(--crimson)' }}>
                       {o.order_number || `#${o.id.slice(0,8).toUpperCase()}`}
                     </p>
                     <p className="font-medium text-gray-900 text-sm">{o.profiles?.full_name || '—'}</p>
-                    <p className="text-xs text-gray-400">{o.profiles?.phone || o.profiles?.email}</p>
+                    <p className="text-xs text-gray-400">{o.profiles?.phone || o.profiles?.email || ''}</p>
                   </div>
                   <div className="text-right">
-                    <p className="font-semibold text-gray-900">₹{Number(o.total_amount).toLocaleString('en-IN')}</p>
-                    <span className="badge text-white text-xs capitalize" style={{ background: STATUS_COLORS[o.status] || '#6B7280' }}>
-                      {o.status.replace(/_/g,' ')}
+                    <p className="font-semibold text-gray-900 text-sm">
+                      ₹{Number(o.total_amount).toLocaleString('en-IN')}
+                    </p>
+                    <span className="badge text-white text-xs capitalize"
+                      style={{ background: STATUS_COLORS[o.status] || '#6B7280' }}>
+                      {fmtStatus(o.status)}
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between mt-1">
                   <p className="text-xs text-gray-400">
                     {new Date(o.created_at).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}
                   </p>
-                  <a href={`/orders/${o.id}`} className="text-xs font-medium" style={{ color: 'var(--crimson)' }}>Manage →</a>
+                  <Link href={`/orders/${o.id}`} className="text-xs font-medium" style={{ color: 'var(--crimson)' }}>
+                    Manage →
+                  </Link>
                 </div>
               </div>
             ))}
           </div>
 
+          {/* Desktop table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/50">
-                  {['Order #','Customer','Amount','Payment','Status','Date','Action'].map(h => (
+                  {['Order #','Customer','Amount','Payment','Status','Date',''].map(h => (
                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-gray-500">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {paginated.map(o => (
-                  <tr key={o.id} className="border-b border-gray-50 hover:bg-gray-50/50">
+                {loading ? (
+                  [1,2,3,4,5].map(i => (
+                    <tr key={i} className="border-b border-gray-50">
+                      {[80,120,60,80,80,60,40].map((w,j) => (
+                        <td key={j} className="px-5 py-3">
+                          <div className="skeleton h-4 rounded" style={{ width: w }} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                ) : orders.map(o => (
+                  <tr key={o.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
                     <td className="px-5 py-3 font-mono text-xs font-semibold" style={{ color: 'var(--crimson)' }}>
                       {o.order_number || `#${o.id.slice(0,8).toUpperCase()}`}
                     </td>
                     <td className="px-5 py-3">
                       <p className="font-medium text-gray-900">{o.profiles?.full_name || '—'}</p>
-                      <p className="text-xs text-gray-400">{o.profiles?.phone || o.profiles?.email}</p>
+                      <p className="text-xs text-gray-400">{o.profiles?.phone || o.profiles?.email || ''}</p>
                     </td>
-                    <td className="px-5 py-3 font-semibold text-gray-900">₹{Number(o.total_amount).toLocaleString('en-IN')}</td>
-                    <td className="px-5 py-3">
-                      <span className={`badge ${o.payment_status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                        {o.payment_method.toUpperCase()} · {o.payment_status}
-                      </span>
+                    <td className="px-5 py-3 font-semibold text-gray-900">
+                      ₹{Number(o.total_amount).toLocaleString('en-IN')}
                     </td>
                     <td className="px-5 py-3">
-                      <span className="badge text-white text-xs capitalize" style={{ background: STATUS_COLORS[o.status] || '#6B7280' }}>
-                        {o.status.replace(/_/g,' ')}
+                      {o.payment_method && o.payment_status ? (
+                        <span className={`badge ${o.payment_status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                          {o.payment_method.toUpperCase()} · {o.payment_status}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="badge text-white text-xs capitalize"
+                        style={{ background: STATUS_COLORS[o.status] || '#6B7280' }}>
+                        {fmtStatus(o.status)}
                       </span>
                     </td>
                     <td className="px-5 py-3 text-gray-500 text-xs">
-                      {new Date(o.created_at).toLocaleDateString('en-IN', { day:'numeric',month:'short',year:'numeric' })}
+                      {new Date(o.created_at).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' })}
                     </td>
                     <td className="px-5 py-3">
-                      <Link href={`/orders/${o.id}`} className="text-xs font-medium" style={{ color: 'var(--crimson)' }}>Manage</Link>
+                      <Link href={`/orders/${o.id}`} className="text-xs font-medium"
+                        style={{ color: 'var(--crimson)' }}>Manage</Link>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {filtered.length === 0 && (
-              <p className="text-center py-12 text-sm text-gray-400">{loading ? 'Loading...' : 'No orders found'}</p>
+            {!loading && orders.length === 0 && (
+              <p className="text-center py-10 text-sm text-gray-400">
+                {search || statusFilter ? 'No orders match your filters' : 'No orders yet'}
+              </p>
             )}
           </div>
         </div>
 
+        {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex items-center justify-center gap-3 mt-4">
-            <button type="button" onClick={() => { const p = Math.max(1, page - 1); setPage(p); load(p, search, statusFilter) }} disabled={page === 1}
+            <button type="button" onClick={() => goPage(Math.max(1, page - 1))}
+              disabled={page === 1 || loading}
               className="p-2 rounded border disabled:opacity-30" style={{ borderColor: '#E5E7EB' }}>
               <ChevronLeft size={16} />
             </button>
-            <span className="text-sm text-gray-600">Page {page} of {totalPages} · {totalCount} orders</span>
-            <button type="button" onClick={() => { const p = Math.min(totalPages, page + 1); setPage(p); load(p, search, statusFilter) }} disabled={page === totalPages}
+            <span className="text-sm text-gray-600">
+              Page {page} of {totalPages} · {totalCount.toLocaleString('en-IN')} orders
+            </span>
+            <button type="button" onClick={() => goPage(Math.min(totalPages, page + 1))}
+              disabled={page === totalPages || loading}
               className="p-2 rounded border disabled:opacity-30" style={{ borderColor: '#E5E7EB' }}>
               <ChevronRight size={16} />
             </button>
