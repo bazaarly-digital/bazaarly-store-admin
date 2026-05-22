@@ -1,50 +1,87 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
-import { Star, Check, X } from 'lucide-react'
+import { Star, Check, X, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useConfirm } from '@/components/ui/ConfirmModal'
 
-// Fix #8 — Stars moved outside component (no inputs so no focus loss, but correct practice)
+// Defined outside component — no re-creation on parent renders
 const StarRating = ({ rating }: { rating: number }) => (
   <div className="flex gap-0.5">
     {Array.from({ length: 5 }).map((_, i) => (
-      <Star key={i} size={14} fill={i < rating ? '#C9A84C' : 'none'}
+      <Star key={i} size={14}
+        fill={i < rating ? '#C9A84C' : 'none'}
         stroke={i < rating ? '#C9A84C' : '#D1D5DB'} />
     ))}
   </div>
 )
 
+type TabType = 'pending' | 'approved'
+
 export default function ReviewsPage() {
-  const [reviews, setReviews] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<'pending' | 'approved'>('pending')
+  const [reviews, setReviews]   = useState<any[]>([])
+  const [loading, setLoading]   = useState(true)
+  const [tab, setTab]           = useState<TabType>('pending')
+  const [counts, setCounts]     = useState<Record<TabType, number>>({ pending: 0, approved: 0 })
+  const { confirm, ConfirmModal } = useConfirm()
 
-  useEffect(() => { load() }, [tab])
-
-  const load = async () => {
-    setLoading(true)
-    const { data } = await supabase
-      .from('reviews')
-      .select('*, profiles(full_name, email), products(name, slug)')
-      .eq('is_approved', tab === 'approved')
-      .order('created_at', { ascending: false })
-    setReviews(data || [])
-    setLoading(false)
+  const loadCounts = async () => {
+    const [p, a] = await Promise.all([
+      supabase.from('reviews').select('*', { count: 'exact', head: true }).eq('is_approved', false),
+      supabase.from('reviews').select('*', { count: 'exact', head: true }).eq('is_approved', true),
+    ])
+    setCounts({ pending: p.count || 0, approved: a.count || 0 })
   }
+
+  // useCallback ensures load is stable — safe to call inside useEffect
+  const load = useCallback(async (t: TabType) => {
+    setLoading(true)
+    try {
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('id, rating, comment, created_at, is_approved, profiles(full_name, email), products(name, slug)')
+        .eq('is_approved', t === 'approved')
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (error) throw new Error(error.message)
+      setReviews(data || [])
+    } catch (e: any) {
+      toast.error('Failed to load reviews: ' + e.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadCounts()
+    load(tab)
+  }, [tab, load])
 
   const approve = async (id: string) => {
     const { error } = await supabase.from('reviews').update({ is_approved: true }).eq('id', id)
-    if (error) { toast.error('Failed to approve review'); return }
+    if (error) { toast.error('Failed to approve: ' + error.message); return }
     setReviews(prev => prev.filter(r => r.id !== id))
+    setCounts(prev => ({ ...prev, pending: Math.max(0, prev.pending - 1), approved: prev.approved + 1 }))
     toast.success('Review approved — now visible on storefront')
   }
 
-  const reject = async (id: string) => {
-    if (!confirm('Delete this review permanently?')) return
+  const del = async (id: string, productName: string) => {
+    const ok = await confirm({
+      title: 'Delete Review',
+      message: `Permanently delete this review for "${productName}"? This cannot be undone.`,
+      confirmLabel: 'Delete Review',
+      danger: true,
+    })
+    if (!ok) return
     const { error } = await supabase.from('reviews').delete().eq('id', id)
-    if (error) { toast.error('Failed to delete review'); return }
+    if (error) { toast.error('Failed to delete: ' + error.message); return }
     setReviews(prev => prev.filter(r => r.id !== id))
+    setCounts(prev => ({
+      ...prev,
+      pending:  tab === 'pending'  ? Math.max(0, prev.pending  - 1) : prev.pending,
+      approved: tab === 'approved' ? Math.max(0, prev.approved - 1) : prev.approved,
+    }))
     toast.success('Review deleted')
   }
 
@@ -56,30 +93,45 @@ export default function ReviewsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Reviews</h1>
             <p className="text-sm text-gray-500 mt-0.5">Moderate customer reviews before they go live</p>
           </div>
+          <button type="button" onClick={() => { loadCounts(); load(tab) }}
+            disabled={loading} className="btn btn-secondary flex items-center gap-2">
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 mb-6 border-b border-gray-200">
-          {(['pending', 'approved'] as const).map(t => (
-            <button key={t} type="button" onClick={() => setTab(t)}
-              className="px-4 py-2 text-sm font-medium capitalize transition-colors"
+        {/* Tabs with counts */}
+        <div className="flex gap-0 mb-6 border-b border-gray-200">
+          {([
+            { key: 'pending',  label: 'Pending Approval' },
+            { key: 'approved', label: 'Approved'         },
+          ] as { key: TabType; label: string }[]).map(({ key, label }) => (
+            <button key={key} type="button" onClick={() => setTab(key)}
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px"
               style={{
-                color: tab === t ? 'var(--crimson)' : '#6B7280',
-                borderBottom: tab === t ? '2px solid var(--crimson)' : '2px solid transparent',
-                marginBottom: -1,
+                borderBottomColor: tab === key ? 'var(--crimson)' : 'transparent',
+                color: tab === key ? 'var(--crimson)' : '#6B7280',
               }}>
-              {t === 'pending' ? 'Pending Approval' : 'Approved'}
+              {label}
+              {counts[key] > 0 && (
+                <span className="text-xs px-1.5 py-0.5 rounded-full font-semibold"
+                  style={{
+                    background: tab === key ? '#FEF2F2' : '#F3F4F6',
+                    color: tab === key ? 'var(--crimson)' : '#6B7280',
+                  }}>
+                  {counts[key]}
+                </span>
+              )}
             </button>
           ))}
         </div>
 
         {loading ? (
-          <div className="text-center py-10">
-            <div className="inline-block w-8 h-8 border-2 rounded-full animate-spin" style={{ borderColor: 'var(--crimson)', borderTopColor: 'transparent' }} />
+          <div className="space-y-4">
+            {[1,2,3].map(i => <div key={i} className="skeleton h-32 rounded-xl" />)}
           </div>
         ) : reviews.length === 0 ? (
-          <div className="card p-10 text-center text-sm text-gray-400">
-            {tab === 'pending' ? 'No reviews pending approval' : 'No approved reviews yet'}
+          <div className="card p-12 text-center text-sm text-gray-400">
+            {tab === 'pending' ? 'No reviews pending — all caught up!' : 'No approved reviews yet'}
           </div>
         ) : (
           <div className="space-y-4">
@@ -87,17 +139,27 @@ export default function ReviewsPage() {
               <div key={r.id} className="card p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--crimson)' }}>
+                    <p className="text-xs font-semibold uppercase tracking-wide mb-1"
+                      style={{ color: 'var(--crimson)' }}>
                       {r.products?.name || 'Unknown Product'}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <p className="text-sm font-medium text-gray-900">{r.profiles?.full_name || 'Anonymous'}</p>
-                      <p className="text-xs text-gray-400 hidden sm:block">{r.profiles?.email}</p>
+                      <p className="text-sm font-medium text-gray-900">
+                        {r.profiles?.full_name || 'Anonymous'}
+                      </p>
+                      {r.profiles?.email && (
+                        <p className="text-xs text-gray-400 hidden sm:block">{r.profiles.email}</p>
+                      )}
                     </div>
                     <StarRating rating={r.rating} />
-                    <p className="text-sm text-gray-700 mt-2 leading-relaxed">{r.comment}</p>
+                    {r.comment && (
+                      <p className="text-sm text-gray-700 mt-2 leading-relaxed">{r.comment}</p>
+                    )}
                     <p className="text-xs text-gray-400 mt-2">
-                      {new Date(r.created_at).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })}
+                      {new Date(r.created_at).toLocaleDateString('en-IN', {
+                        day:'numeric', month:'short', year:'numeric',
+                        hour:'2-digit', minute:'2-digit',
+                      })}
                     </p>
                   </div>
                   <div className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
@@ -108,7 +170,8 @@ export default function ReviewsPage() {
                         <Check size={13} /> Approve
                       </button>
                     )}
-                    <button type="button" onClick={() => reject(r.id)}
+                    <button type="button"
+                      onClick={() => del(r.id, r.products?.name || 'Unknown')}
                       className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white rounded"
                       style={{ background: '#DC2626' }}>
                       <X size={13} /> Delete
@@ -120,6 +183,7 @@ export default function ReviewsPage() {
           </div>
         )}
       </div>
+      {ConfirmModal}
     </AdminLayout>
   )
 }
