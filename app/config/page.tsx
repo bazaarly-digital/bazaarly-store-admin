@@ -428,12 +428,14 @@ export default function ConfigPage() {
         const keyId = config.setup_razorpay_key_id
         const keySecret = config.setup_razorpay_key_secret
         if (!keyId || !keySecret) { setTestResults(p => ({ ...p, razorpay: 'fail' })); toast.error('Enter both Razorpay keys first'); return }
-        const auth = btoa(`${keyId}:${keySecret}`)
-        const res = await fetch('https://api.razorpay.com/v1/orders?count=1', {
-          headers: { Authorization: `Basic ${auth}` },
+        const res = await fetch('/api/test-razorpay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ keyId, keySecret }),
         })
-        setTestResults(p => ({ ...p, razorpay: res.ok ? 'ok' : 'fail' }))
-        toast[res.ok ? 'success' : 'error'](res.ok ? 'Razorpay connected ✓' : 'Razorpay keys invalid')
+        const data = await res.json()
+        setTestResults(p => ({ ...p, razorpay: data.ok ? 'ok' : 'fail' }))
+        toast[data.ok ? 'success' : 'error'](data.ok ? 'Razorpay connected ✓' : 'Razorpay keys invalid')
       }
 
       if (groupId === 'resend') {
@@ -459,15 +461,15 @@ export default function ConfigPage() {
         const email = config.shiprocket_email
         const password = config.setup_shiprocket_password
         if (!email || !password) { setTestResults(p => ({ ...p, shiprocket: 'fail' })); toast.error('Enter Shiprocket credentials first'); return }
-        const res = await fetch('https://apiv2.shiprocket.in/v1/external/auth/login', {
+        const res = await fetch('/api/test-shiprocket', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
         })
         const data = await res.json()
-        const ok = !!data.token
+        const ok = !!data.ok
         setTestResults(p => ({ ...p, shiprocket: ok ? 'ok' : 'fail' }))
-        toast[ok ? 'success' : 'error'](ok ? 'Shiprocket login success ✓' : 'Shiprocket credentials invalid')
+        toast[ok ? 'success' : 'error'](ok ? 'Shiprocket login success ✓' : (data.error || 'Shiprocket credentials invalid'))
       }
     } catch {
       setTestResults(p => ({ ...p, [groupId]: 'fail' }))
