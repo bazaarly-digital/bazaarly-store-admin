@@ -78,7 +78,39 @@ export default function ReturnsPage() {
     const { error } = await supabase.from('orders').update({ status: newStatus, updated_at: new Date().toISOString() }).eq('id', id)
     if (error) { toast.error('Update failed: ' + error.message); return }
 
-    toast.success(`Return ${isApprove ? 'approved' : 'rejected'}`)
+    // Restore stock automatically when return is approved
+    if (isApprove) {
+      try {
+        const returnOrder = returns.find(r => r.id === id)
+        const orderItems = returnOrder?.order_items || []
+        if (orderItems.length > 0) {
+          const { data: cfgData } = await supabase.from('site_config').select('value').eq('key', 'setup_internal_api_secret').maybeSingle()
+          const secret = (cfgData as any)?.value || ''
+          const { data: sfData } = await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()
+          const sfUrl = (sfData as any)?.value || ''
+          if (sfUrl && secret) {
+            const res = await fetch(`${sfUrl}/api/update-stock`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
+              body: JSON.stringify({
+                type: 'restore',
+                items: orderItems.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
+              }),
+            })
+            if (res.ok) toast.success('Return approved & stock restored ✓')
+            else toast.success('Return approved (stock restore may need manual update)')
+          } else {
+            toast.success('Return approved (configure site URL in Config to auto-restore stock)')
+          }
+        } else {
+          toast.success('Return approved')
+        }
+      } catch {
+        toast.success('Return approved (stock restore failed — check manually)')
+      }
+    } else {
+      toast.success('Return rejected')
+    }
     // Remove from current tab list and refresh counts
     setReturns(prev => prev.filter(r => r.id !== id))
     loadCounts()

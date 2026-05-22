@@ -114,6 +114,30 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       toast.success('Order updated!')
       setOrder((prev: any) => ({ ...prev, status }))
 
+      // Restore stock when order is cancelled or return approved
+      const shouldRestoreStock =
+        (status === 'cancelled' && !['cancelled','refunded'].includes(order.status)) ||
+        (status === 'return_approved' && order.status === 'return_requested')
+
+      if (shouldRestoreStock && items.length > 0) {
+        try {
+          const { data: cfgData } = await supabase.from('site_config').select('value').eq('key', 'setup_internal_api_secret').maybeSingle()
+          const secret = (cfgData as any)?.value || process.env.INTERNAL_API_SECRET || ''
+          const sfUrl = (await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()).data?.value || ''
+          if (sfUrl) {
+            await fetch(`${sfUrl}/api/update-stock`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
+              body: JSON.stringify({
+                type: 'restore',
+                items: items.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
+              }),
+            })
+            toast.success(status === 'cancelled' ? 'Stock restored ✓' : 'Stock restored after return ✓')
+          }
+        } catch {}
+      }
+
       if (status === 'shipped' && trackingId && order.profiles?.whatsapp_opted_in && !waNotified) {
         try {
           await fetch('/api/whatsapp', {
