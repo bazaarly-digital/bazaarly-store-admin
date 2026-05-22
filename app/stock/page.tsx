@@ -133,7 +133,7 @@ export default function StockPage() {
     if (csvPreview.length === 0) return
     setSaving(true)
     let updated = 0, notFound = 0
-    const updates: Promise<any>[] = []
+    const updates: Promise<void>[] = []
     for (const row of csvPreview) {
       const product = products.find(p =>
         p.name.toLowerCase().includes(row.name.toLowerCase()) ||
@@ -146,15 +146,19 @@ export default function StockPage() {
         )
         if (variant) {
           updates.push(
-            supabase.from('product_variants').update({ stock: row.stock }).eq('id', variant.id)
-              .then(() => { updated++ })
+            Promise.resolve(
+              supabase.from('product_variants').update({ stock: row.stock }).eq('id', variant.id)
+            ).then(() => { updated++ })
           )
         } else { notFound++ }
       } else {
-        // No colour specified — distribute evenly across all variants
         const perVariant = Math.floor(row.stock / Math.max(1, product.variants.length))
         product.variants.forEach(v => {
-          updates.push(supabase.from('product_variants').update({ stock: perVariant }).eq('id', v.id))
+          updates.push(
+            Promise.resolve(
+              supabase.from('product_variants').update({ stock: perVariant }).eq('id', v.id)
+            ).then(() => {})
+          )
         })
         updated++
       }
