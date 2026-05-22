@@ -1,11 +1,11 @@
 'use client'
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import {
   Plus, Trash2, Edit2, Eye, EyeOff, ChevronUp, ChevronDown,
-  Video, X, Upload, Play, Image as ImageIcon, ArrowLeft,
-  Check, GripVertical, Layers, Monitor, Smartphone
+  Video, X, Upload, Image as ImageIcon, ArrowLeft,
+  Check, Layers,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -14,7 +14,6 @@ import toast from 'react-hot-toast'
 type MediaType = 'image' | 'video'
 
 interface Slide {
-  id:                  string
   mediaType:           MediaType
   imageUrl:            string
   imageFocus:          string
@@ -27,38 +26,43 @@ interface Slide {
   ctaUrl:              string
   ctaSecondaryLabel:   string
   ctaSecondaryUrl:     string
-  slideDuration:       number   // seconds — for image slides only; videos play to end
+  slideDuration:       number
 }
 
 interface BannerRow {
-  id:              string
-  display_order:   number
-  is_active:       boolean
-  overlay_style:   string
-  text_color:      string
-  image_url:       string
-  image_focus:     string
-  video_url:       string | null
-  video_urls:      string | null
-  slides:          string | null
-  heading:         string
-  heading_italic:  string
-  subheading:      string | null
-  badge_text:      string | null
-  cta_label:       string
-  cta_url:         string
+  id:                  string
+  display_order:       number
+  is_active:           boolean
+  overlay_style:       string
+  text_color:          string
+  image_url:           string
+  image_focus:         string
+  video_url:           string | null
+  video_urls:          string | null
+  slides:              string | null
+  heading:             string
+  heading_italic:      string
+  subheading:          string | null
+  badge_text:          string | null
+  cta_label:           string
+  cta_url:             string
   cta_secondary_label: string | null
   cta_secondary_url:   string | null
 }
 
+interface BannerEditorState {
+  id:           string | null
+  slides:       Slide[]
+  overlayStyle: string
+  textColor:    string
+  isActive:     boolean
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const uid = () => Math.random().toString(36).slice(2, 9)
-
 const blankSlide = (): Slide => ({
-  id: uid(), mediaType: 'image',
-  imageUrl: '', imageFocus: 'center',
-  videoUrl: '',
+  mediaType: 'image',
+  imageUrl: '', imageFocus: 'center', videoUrl: '',
   heading: '', headingItalic: '', subheading: '',
   badgeText: '', ctaLabel: 'Shop Now', ctaUrl: '/shop',
   ctaSecondaryLabel: '', ctaSecondaryUrl: '',
@@ -78,35 +82,44 @@ const TEXT_COLORS = [
   { value: 'dark',  label: 'Dark' },
 ]
 
-const overlayGradient = (style: string) => ({
+const getOverlayGradient = (style: string): string => ({
   dark:  'linear-gradient(105deg,rgba(13,8,6,.85) 0%,rgba(13,8,6,.55) 55%,rgba(13,8,6,.2) 100%)',
   light: 'linear-gradient(105deg,rgba(255,255,255,.3) 0%,rgba(255,255,255,.1) 55%,transparent 100%)',
   none:  'none',
   left:  'linear-gradient(to right,rgba(13,8,6,.85) 0%,rgba(13,8,6,.4) 55%,transparent 100%)',
   right: 'linear-gradient(to left,rgba(13,8,6,.85) 0%,rgba(13,8,6,.4) 55%,transparent 100%)',
-}[style] || 'linear-gradient(105deg,rgba(13,8,6,.85) 0%,rgba(13,8,6,.55) 55%,rgba(13,8,6,.2) 100%)')
+}[style] ?? 'linear-gradient(105deg,rgba(13,8,6,.85) 0%,rgba(13,8,6,.55) 55%,rgba(13,8,6,.2) 100%)')
 
-const textColors = (color: string) => ({
-  white: { primary: 'white',          accent: '#C9A84C' },
-  gold:  { primary: '#C9A84C',        accent: 'white'   },
-  dark:  { primary: '#1A0E0A',        accent: '#8B1A2B' },
-}[color] || { primary: 'white', accent: '#C9A84C' })
+const getTextColors = (color: string) => ({
+  white: { primary: 'white',   accent: '#C9A84C' },
+  gold:  { primary: '#C9A84C', accent: 'white'   },
+  dark:  { primary: '#1A0E0A', accent: '#8B1A2B' },
+}[color] ?? { primary: 'white', accent: '#C9A84C' })
 
 function parseSlidesFromRow(b: BannerRow): Slide[] {
-  // If banner has a slides JSON column with content, use that
+  // Try new slides column first
   try {
     if (b.slides) {
       const parsed = JSON.parse(b.slides)
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((s: any) => ({ ...blankSlide(), ...s, id: uid() }))
+        // Strip any internal id field — we never persist local ids to DB
+        return parsed.map((s: any) => {
+          const { id: _id, ...rest } = s
+          return { ...blankSlide(), ...rest }
+        })
       }
     }
   } catch {}
 
-  // Fall back: build slides from legacy columns
-  const slides: Slide[] = []
+  // Fall back to legacy columns
+  const base: Partial<Slide> = {
+    heading: b.heading || '', headingItalic: b.heading_italic || '',
+    subheading: b.subheading || '', badgeText: b.badge_text || '',
+    ctaLabel: b.cta_label || 'Shop Now', ctaUrl: b.cta_url || '/shop',
+    ctaSecondaryLabel: b.cta_secondary_label || '',
+    ctaSecondaryUrl: b.cta_secondary_url || '',
+  }
 
-  // Legacy video_urls
   let videoUrls: string[] = []
   try {
     if (b.video_urls) videoUrls = JSON.parse(b.video_urls).filter(Boolean)
@@ -114,38 +127,43 @@ function parseSlidesFromRow(b: BannerRow): Slide[] {
   } catch { if (b.video_url) videoUrls = [b.video_url] }
 
   if (videoUrls.length > 0) {
-    videoUrls.forEach(url => {
-      slides.push({
-        ...blankSlide(),
-        mediaType: 'video', videoUrl: url,
-        imageUrl: b.image_url || '',
-        heading: b.heading || '', headingItalic: b.heading_italic || '',
-        subheading: b.subheading || '', badgeText: b.badge_text || '',
-        ctaLabel: b.cta_label || 'Shop Now', ctaUrl: b.cta_url || '/shop',
-        ctaSecondaryLabel: b.cta_secondary_label || '',
-        ctaSecondaryUrl: b.cta_secondary_url || '',
-      })
-    })
-    return slides
+    return videoUrls.map(url => ({
+      ...blankSlide(), ...base,
+      mediaType: 'video' as const,
+      videoUrl: url,
+      imageUrl: b.image_url || '',
+    }))
   }
 
-  // Single image slide
-  if (b.image_url) {
-    slides.push({
-      ...blankSlide(),
-      mediaType: 'image', imageUrl: b.image_url, imageFocus: b.image_focus || 'center',
-      heading: b.heading || '', headingItalic: b.heading_italic || '',
-      subheading: b.subheading || '', badgeText: b.badge_text || '',
-      ctaLabel: b.cta_label || 'Shop Now', ctaUrl: b.cta_url || '/shop',
-      ctaSecondaryLabel: b.cta_secondary_label || '',
-      ctaSecondaryUrl: b.cta_secondary_url || '',
-    })
-  }
-
-  return slides.length > 0 ? slides : [blankSlide()]
+  return [{ ...blankSlide(), ...base, mediaType: 'image', imageUrl: b.image_url || '', imageFocus: b.image_focus || 'center' }]
 }
 
-// ─── SlideCard — the visual card in the list ──────────────────────────────────
+function buildPayload(state: BannerEditorState, displayOrder: number) {
+  const first = state.slides[0]
+  // Slides saved without the local id field — keeps DB clean
+  const slidesForDb = state.slides.map(({ ...s }) => s)
+  return {
+    image_url:           first?.imageUrl || '',
+    image_focus:         first?.imageFocus || 'center',
+    video_url:           state.slides.find(s => s.mediaType === 'video' && s.videoUrl)?.videoUrl || null,
+    video_urls:          null,
+    slides:              JSON.stringify(slidesForDb),
+    heading:             first?.heading || '',
+    heading_italic:      first?.headingItalic || '',
+    subheading:          first?.subheading || null,
+    badge_text:          first?.badgeText || null,
+    cta_label:           first?.ctaLabel || 'Shop Now',
+    cta_url:             first?.ctaUrl || '/shop',
+    cta_secondary_label: first?.ctaSecondaryLabel || null,
+    cta_secondary_url:   first?.ctaSecondaryUrl || null,
+    overlay_style:       state.overlayStyle,
+    text_color:          state.textColor,
+    is_active:           state.isActive,
+    display_order:       displayOrder,
+  }
+}
+
+// ─── SlideCard ────────────────────────────────────────────────────────────────
 
 function SlideCard({
   slide, index, total, overlayStyle, textColor, isActive,
@@ -156,8 +174,9 @@ function SlideCard({
   onEdit: () => void; onDelete: () => void
   onMoveUp: () => void; onMoveDown: () => void
 }) {
-  const tc = textColors(textColor)
-  const bg = overlayGradient(overlayStyle)
+  const tc = getTextColors(textColor)
+  const bg = getOverlayGradient(overlayStyle)
+  const hasMedia = !!(slide.mediaType === 'video' ? slide.videoUrl : slide.imageUrl)
 
   return (
     <div className="relative rounded-xl overflow-hidden border-2 transition-all"
@@ -180,7 +199,6 @@ function SlideCard({
         </div>
       )}
 
-      {/* Overlay */}
       <div className="absolute inset-0" style={{ background: bg }} />
 
       {/* Text preview */}
@@ -190,8 +208,9 @@ function SlideCard({
             {slide.badgeText}
           </p>
         )}
-        {slide.heading && (
-          <p className="font-light leading-tight" style={{ color: tc.primary, fontSize: 'clamp(13px,2vw,20px)', fontFamily: 'Georgia,serif' }}>
+        {(slide.heading || slide.headingItalic) && (
+          <p className="font-light leading-tight"
+            style={{ color: tc.primary, fontSize: 'clamp(13px,2vw,20px)', fontFamily: 'Georgia,serif' }}>
             {slide.heading}
             {slide.headingItalic && <em style={{ color: tc.accent }}> {slide.headingItalic}</em>}
           </p>
@@ -229,8 +248,9 @@ function SlideCard({
             <Video size={8} /> Video
           </span>
         )}
-        {!slide.imageUrl && !slide.videoUrl && (
-          <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: '#F59E0B', color: 'white', fontSize: 9 }}>
+        {!hasMedia && (
+          <span className="text-xs px-1.5 py-0.5 rounded"
+            style={{ background: '#F59E0B', color: 'white', fontSize: 9 }}>
             No media
           </span>
         )}
@@ -239,16 +259,14 @@ function SlideCard({
       {/* Actions */}
       <div className="absolute top-2 right-2 flex gap-1.5">
         <button type="button" onClick={onEdit}
-          className="w-7 h-7 rounded flex items-center justify-center transition-all"
-          style={{ background: 'rgba(255,255,255,0.9)', color: '#374151' }}
-          title="Edit slide">
+          className="w-7 h-7 rounded flex items-center justify-center"
+          style={{ background: 'rgba(255,255,255,0.92)', color: '#374151' }} title="Edit slide">
           <Edit2 size={12} />
         </button>
         {total > 1 && (
           <button type="button" onClick={onDelete}
-            className="w-7 h-7 rounded flex items-center justify-center transition-all"
-            style={{ background: 'rgba(255,255,255,0.9)', color: '#DC2626' }}
-            title="Delete slide">
+            className="w-7 h-7 rounded flex items-center justify-center"
+            style={{ background: 'rgba(255,255,255,0.92)', color: '#DC2626' }} title="Delete slide">
             <X size={12} />
           </button>
         )}
@@ -257,13 +275,13 @@ function SlideCard({
       {/* Reorder */}
       <div className="absolute bottom-2 right-2 flex gap-1">
         <button type="button" onClick={onMoveUp} disabled={index === 0}
-          className="w-6 h-6 rounded flex items-center justify-center disabled:opacity-30 transition-all"
-          style={{ background: 'rgba(0,0,0,0.45)', color: 'white' }} title="Move up">
+          className="w-6 h-6 rounded flex items-center justify-center disabled:opacity-30"
+          style={{ background: 'rgba(0,0,0,0.45)', color: 'white' }}>
           <ChevronUp size={11} />
         </button>
         <button type="button" onClick={onMoveDown} disabled={index === total - 1}
-          className="w-6 h-6 rounded flex items-center justify-center disabled:opacity-30 transition-all"
-          style={{ background: 'rgba(0,0,0,0.45)', color: 'white' }} title="Move down">
+          className="w-6 h-6 rounded flex items-center justify-center disabled:opacity-30"
+          style={{ background: 'rgba(0,0,0,0.45)', color: 'white' }}>
           <ChevronDown size={11} />
         </button>
       </div>
@@ -271,11 +289,9 @@ function SlideCard({
   )
 }
 
-// ─── SlideEditor — full editing form for one slide ────────────────────────────
+// ─── SlideEditor ──────────────────────────────────────────────────────────────
 
-function SlideEditor({
-  slide, onUpdate, onClose, cloudName,
-}: {
+function SlideEditor({ slide, onUpdate, onClose, cloudName }: {
   slide: Slide
   onUpdate: (updated: Slide) => void
   onClose: () => void
@@ -287,19 +303,30 @@ function SlideEditor({
   const imageRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLInputElement>(null)
 
-  const set = (key: keyof Slide, val: string) => setS(prev => ({ ...prev, [key]: val }))
+  // When slide prop changes (e.g. editing a different slide), re-initialise
+  useEffect(() => { setS({ ...slide }) }, [slide])
+
+  const setField = <K extends keyof Slide>(key: K, val: Slide[K]) =>
+    setS(prev => ({ ...prev, [key]: val }))
 
   const uploadImage = async (file: File) => {
     if (!cloudName) { toast.error('Set Cloudinary Cloud Name in Config first'); return }
+    if (file.size > 10 * 1024 * 1024) { toast.error('Image must be under 10MB'); return }
     setUploadingImage(true)
     try {
       const fd = new FormData()
-      fd.append('file', file); fd.append('upload_preset', 'skss_banners'); fd.append('folder', 'skss/banners')
+      fd.append('file', file)
+      fd.append('upload_preset', 'skss_banners')
+      fd.append('folder', 'skss/banners')
       const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
       const data = await res.json()
-      if (data.secure_url) { setS(p => ({ ...p, imageUrl: data.secure_url })); toast.success('Image uploaded!') }
-      else toast.error('Upload failed')
-    } catch { toast.error('Upload error') }
+      if (data.secure_url) {
+        setS(p => ({ ...p, imageUrl: data.secure_url }))
+        toast.success('Image uploaded!')
+      } else {
+        toast.error(data.error?.message || 'Upload failed')
+      }
+    } catch { toast.error('Upload error — check Cloudinary settings') }
     setUploadingImage(false)
   }
 
@@ -311,12 +338,18 @@ function SlideEditor({
     setUploadingVideo(true)
     try {
       const fd = new FormData()
-      fd.append('file', file); fd.append('upload_preset', 'skss_banners'); fd.append('folder', 'skss/banners')
+      fd.append('file', file)
+      fd.append('upload_preset', 'skss_banners')
+      fd.append('folder', 'skss/banners')
       const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/video/upload`, { method: 'POST', body: fd })
       const data = await res.json()
-      if (data.secure_url) { setS(p => ({ ...p, videoUrl: data.secure_url })); toast.success('Video uploaded!') }
-      else toast.error(data.error?.message || 'Upload failed')
-    } catch { toast.error('Upload error') }
+      if (data.secure_url) {
+        setS(p => ({ ...p, videoUrl: data.secure_url }))
+        toast.success('Video uploaded!')
+      } else {
+        toast.error(data.error?.message || 'Video upload failed')
+      }
+    } catch { toast.error('Upload error — check Cloudinary settings') }
     setUploadingVideo(false)
   }
 
@@ -327,26 +360,27 @@ function SlideEditor({
     </div>
   )
 
+  const hasUnsavedMedia = s.mediaType === 'video' ? !s.videoUrl : !s.imageUrl
+
   return (
-    <div className="fixed inset-0 z-50 flex" style={{ background: 'rgba(0,0,0,0.6)' }}>
+    <div className="fixed inset-0 z-50 flex" style={{ background: 'rgba(0,0,0,0.65)' }}>
       <div className="relative bg-white w-full max-w-2xl ml-auto flex flex-col h-full overflow-hidden shadow-2xl">
 
         {/* Header */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b" style={{ borderColor: '#E5E7EB' }}>
-          <button type="button" onClick={onClose}
-            className="p-1.5 hover:bg-gray-100 rounded transition-colors" title="Discard changes">
+        <div className="flex items-center gap-3 px-5 py-4 border-b flex-shrink-0" style={{ borderColor: '#E5E7EB' }}>
+          <button type="button" onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded" title="Discard">
             <ArrowLeft size={16} />
           </button>
           <div className="flex-1">
             <h2 className="font-semibold text-gray-900">Edit Slide</h2>
-            <p className="text-xs text-gray-400">Changes are not saved until you click Save Slide</p>
+            <p className="text-xs text-gray-400">Click Save Slide to apply — then Save Banner to publish</p>
           </div>
-          <button type="button" onClick={onClose}
-            className="btn btn-secondary btn-sm">
-            Discard
-          </button>
-          <button type="button" onClick={() => { onUpdate(s); onClose() }}
-            className="btn btn-primary flex items-center gap-2 btn-sm">
+          <button type="button" onClick={onClose} className="btn btn-secondary btn-sm">Discard</button>
+          <button type="button"
+            onClick={() => { onUpdate(s); onClose() }}
+            disabled={hasUnsavedMedia}
+            className="btn btn-primary flex items-center gap-2 btn-sm"
+            title={hasUnsavedMedia ? 'Upload media first' : ''}>
             <Check size={13} /> Save Slide
           </button>
         </div>
@@ -354,19 +388,20 @@ function SlideEditor({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
 
-          {/* Live mini-preview */}
-          <div className="relative rounded-xl overflow-hidden" style={{ aspectRatio: '16/7', minHeight: 100 }}>
+          {/* Live preview */}
+          <div className="relative rounded-xl overflow-hidden flex-shrink-0" style={{ aspectRatio: '16/7', minHeight: 100 }}>
             {s.mediaType === 'video' && s.videoUrl ? (
               <video src={s.videoUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover" />
             ) : s.imageUrl ? (
-              <img src={s.imageUrl} alt="preview" className="absolute inset-0 w-full h-full object-cover"
-                style={{ objectPosition: s.imageFocus || 'center' }} />
+              <img src={s.imageUrl} alt="preview"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: s.imageFocus || 'center' }} />
             ) : (
               <div className="absolute inset-0" style={{ background: 'linear-gradient(135deg,#0D0806,#2C1810)' }} />
             )}
-            <div className="absolute inset-0 flex flex-col justify-center px-5" style={{ background: overlayGradient('dark') }}>
+            <div className="absolute inset-0 flex flex-col justify-center px-5"
+              style={{ background: getOverlayGradient('dark') }}>
               {s.badgeText && <p className="text-xs tracking-widest uppercase mb-1" style={{ color: '#C9A84C' }}>{s.badgeText}</p>}
-              {s.heading && (
+              {(s.heading || s.headingItalic) && (
                 <p className="font-light text-white" style={{ fontSize: 16, fontFamily: 'Georgia,serif' }}>
                   {s.heading}{s.headingItalic && <em style={{ color: '#C9A84C' }}> {s.headingItalic}</em>}
                 </p>
@@ -381,18 +416,18 @@ function SlideEditor({
                 </div>
               )}
             </div>
-            <div className="absolute top-2 right-2">
-              <span className="text-xs bg-black/60 text-white px-2 py-0.5 rounded" style={{ fontSize: 9 }}>LIVE PREVIEW</span>
-            </div>
+            <span className="absolute top-2 right-2 text-xs bg-black/60 text-white px-2 py-0.5 rounded" style={{ fontSize: 9 }}>
+              PREVIEW
+            </span>
           </div>
 
-          {/* Media type */}
+          {/* Media type toggle */}
           <div>
             <p className="text-xs font-medium text-gray-500 mb-2">Media Type</p>
             <div className="grid grid-cols-2 gap-2">
               {(['image', 'video'] as const).map(type => (
                 <button key={type} type="button"
-                  onClick={() => setS(p => ({ ...p, mediaType: type }))}
+                  onClick={() => setField('mediaType', type)}
                   className="py-2.5 rounded-lg border text-sm font-medium transition-all flex items-center justify-center gap-2"
                   style={{
                     borderColor: s.mediaType === type ? 'var(--crimson)' : '#E5E7EB',
@@ -409,46 +444,43 @@ function SlideEditor({
           {/* Image upload */}
           {s.mediaType === 'image' && (
             <div>
-              <p className="text-xs font-medium text-gray-500 mb-2">Slide Image</p>
-              <input ref={imageRef} type="file" className="hidden" accept="image/*"
+              <p className="text-xs font-medium text-gray-500 mb-2">
+                Slide Image <span className="text-red-500">*</span>
+              </p>
+              <input ref={imageRef} type="file" className="hidden" accept="image/jpeg,image/png,image/webp"
                 onChange={e => e.target.files?.[0] && uploadImage(e.target.files[0])} />
               {s.imageUrl ? (
                 <div className="space-y-2">
-                  <div className="relative rounded-lg overflow-hidden border border-gray-200 group cursor-crosshair"
-                    style={{ height: 140 }}
+                  <div className="relative rounded-lg overflow-hidden border border-gray-200 group"
+                    style={{ height: 140, cursor: 'crosshair' }}
                     onClick={e => {
                       const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
                       const x = Math.round(((e.clientX - r.left) / r.width) * 100)
                       const y = Math.round(((e.clientY - r.top) / r.height) * 100)
-                      setS(p => ({ ...p, imageFocus: `${x}% ${y}%` }))
-                      toast.success(`Focus set: ${x}% ${y}%`, { duration: 1500 })
+                      setField('imageFocus', `${x}% ${y}%`)
+                      toast.success(`Focus: ${x}% ${y}%`, { duration: 1200 })
                     }}>
                     <img src={s.imageUrl} alt="" className="w-full h-full object-cover pointer-events-none"
                       style={{ objectPosition: s.imageFocus || 'center' }} />
-                    {/* Focus dot */}
                     {(() => {
-                      const parts = (s.imageFocus || '50% 50%').split(' ')
-                      const px = parseFloat(parts[0]) || 50
-                      const py = parseFloat(parts[1]) || 50
+                      const p = (s.imageFocus || '50% 50%').split(' ')
+                      const px = parseFloat(p[0]) || 50
+                      const py = parseFloat(p[1]) || 50
                       return (
                         <div className="absolute pointer-events-none"
                           style={{ left: `${px}%`, top: `${py}%`, transform: 'translate(-50%,-50%)' }}>
-                          <div style={{ width: 28, height: 28, borderRadius: '50%', border: '2px solid white', boxShadow: '0 0 0 1px rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.15)' }}>
-                            <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--crimson)', boxShadow: '0 0 0 2px white' }} />
+                          <div style={{ width: 26, height: 26, borderRadius: '50%', border: '2px solid white', boxShadow: '0 0 0 1px rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--crimson)', boxShadow: '0 0 0 2px white' }} />
                           </div>
                         </div>
                       )
                     })()}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all flex items-center justify-center">
-                      <span className="text-white text-xs bg-black/50 px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity">
-                        Click to set focus point
-                      </span>
+                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-black/10 transition-opacity">
+                      <span className="text-white text-xs bg-black/50 px-2 py-1 rounded">Click to set focus point</span>
                     </div>
-                    <div className="absolute bottom-1 right-2 pointer-events-none">
-                      <span className="text-white text-xs bg-black/50 px-1.5 py-0.5 rounded font-mono" style={{ fontSize: 9 }}>
-                        {s.imageFocus || 'center'}
-                      </span>
-                    </div>
+                    <span className="absolute bottom-1 right-2 text-white bg-black/50 px-1.5 py-0.5 rounded font-mono pointer-events-none" style={{ fontSize: 9 }}>
+                      {s.imageFocus || 'center'}
+                    </span>
                   </div>
                   <button type="button" onClick={() => imageRef.current?.click()} disabled={uploadingImage}
                     className="btn btn-secondary btn-sm flex items-center gap-1 w-full justify-center">
@@ -457,10 +489,11 @@ function SlideEditor({
                 </div>
               ) : (
                 <button type="button" onClick={() => imageRef.current?.click()} disabled={uploadingImage}
-                  className="w-full h-24 border-2 border-dashed border-gray-200 rounded-lg flex flex-col items-center justify-center gap-2 hover:border-red-300 transition-colors">
+                  className="w-full h-24 border-2 border-dashed rounded-lg flex flex-col items-center justify-center gap-2 hover:border-red-300 transition-colors"
+                  style={{ borderColor: '#E5E7EB' }}>
                   {uploadingImage
                     ? <><div className="w-5 h-5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" /><p className="text-xs text-gray-500">Uploading...</p></>
-                    : <><Upload size={18} className="text-gray-400" /><p className="text-xs text-gray-400">Click to upload image</p><p className="text-xs text-gray-300">Recommended: 1920×1080px</p></>}
+                    : <><Upload size={18} className="text-gray-400" /><p className="text-xs text-gray-400">Click to upload image</p><p className="text-xs text-gray-300">JPEG, PNG, WebP · Recommended 1920×1080</p></>}
                 </button>
               )}
             </div>
@@ -469,25 +502,26 @@ function SlideEditor({
           {/* Video upload */}
           {s.mediaType === 'video' && (
             <div>
-              <p className="text-xs font-medium text-gray-500 mb-2">Slide Video</p>
-              <input ref={videoRef} type="file" className="hidden" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+              <p className="text-xs font-medium text-gray-500 mb-2">
+                Slide Video <span className="text-red-500">*</span>
+              </p>
+              <input ref={videoRef} type="file" className="hidden"
+                accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
                 onChange={e => e.target.files?.[0] && uploadVideo(e.target.files[0])} />
               {s.videoUrl ? (
                 <div className="space-y-2">
                   <div className="relative rounded-lg overflow-hidden border border-gray-200 bg-black" style={{ height: 140 }}>
                     <video src={s.videoUrl} autoPlay muted loop playsInline className="w-full h-full object-cover" />
-                    <div className="absolute top-2 left-2">
-                      <span className="text-xs bg-black/60 text-white px-2 py-0.5 rounded flex items-center gap-1">
-                        <Video size={9} /> Video set
-                      </span>
-                    </div>
+                    <span className="absolute top-2 left-2 text-xs bg-black/60 text-white px-2 py-0.5 rounded flex items-center gap-1">
+                      <Video size={9} /> Video set
+                    </span>
                   </div>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => videoRef.current?.click()} disabled={uploadingVideo}
                       className="btn btn-secondary btn-sm flex items-center gap-1 flex-1 justify-center">
-                      <Upload size={11} /> {uploadingVideo ? 'Uploading...' : 'Replace Video'}
+                      <Upload size={11} /> {uploadingVideo ? 'Uploading...' : 'Replace'}
                     </button>
-                    <button type="button" onClick={() => setS(p => ({ ...p, videoUrl: '' }))}
+                    <button type="button" onClick={() => setField('videoUrl', '')}
                       className="btn btn-danger btn-sm flex items-center gap-1">
                       <X size={11} /> Remove
                     </button>
@@ -496,66 +530,67 @@ function SlideEditor({
               ) : (
                 <div className="space-y-2">
                   <button type="button" onClick={() => videoRef.current?.click()} disabled={uploadingVideo}
-                    className="w-full h-24 border-2 border-dashed border-gray-200 rounded-lg flex flex-col items-center justify-center gap-2 hover:border-red-300 transition-colors">
+                    className="w-full h-24 border-2 border-dashed rounded-lg flex flex-col items-center justify-center gap-2 hover:border-red-300 transition-colors"
+                    style={{ borderColor: '#E5E7EB' }}>
                     {uploadingVideo
                       ? <><div className="w-5 h-5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" /><p className="text-xs text-gray-500">Uploading...</p></>
                       : <><Video size={18} className="text-gray-400" /><p className="text-xs text-gray-400">Click to upload video</p><p className="text-xs text-gray-300">MP4, WebM or MOV · Max 50MB</p></>}
                   </button>
+                  <p className="text-xs text-gray-400 text-center">or paste a URL</p>
                   <input className="input text-xs" value={s.videoUrl}
-                    onChange={e => setS(p => ({ ...p, videoUrl: e.target.value }))}
-                    placeholder="Or paste a Cloudinary video URL..." />
+                    onChange={e => setField('videoUrl', e.target.value)}
+                    placeholder="https://res.cloudinary.com/..." />
                 </div>
               )}
             </div>
           )}
 
-          {/* Divider */}
           <div className="border-t" style={{ borderColor: '#F3F4F6' }} />
 
-          {/* Text fields */}
+          {/* Text & CTA */}
           <div className="space-y-3">
             <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide">Text & CTA</p>
             <F label="Badge Text">
               <input className="input" value={s.badgeText}
-                onChange={e => set('badgeText', e.target.value)}
+                onChange={e => setField('badgeText', e.target.value)}
                 placeholder="e.g. New Collection 2025" />
             </F>
             <div className="grid grid-cols-2 gap-3">
               <F label="Heading">
                 <input className="input" value={s.heading}
-                  onChange={e => set('heading', e.target.value)}
+                  onChange={e => setField('heading', e.target.value)}
                   placeholder="e.g. Draped in" />
               </F>
-              <F label="Heading Italic (accent colour)">
+              <F label="Heading Italic">
                 <input className="input" value={s.headingItalic}
-                  onChange={e => set('headingItalic', e.target.value)}
+                  onChange={e => setField('headingItalic', e.target.value)}
                   placeholder="e.g. Royal Elegance" />
               </F>
             </div>
             <F label="Subheading">
               <textarea className="input" rows={2} value={s.subheading}
-                onChange={e => set('subheading', e.target.value)}
+                onChange={e => setField('subheading', e.target.value)}
                 placeholder="Short description..." />
             </F>
             <div className="grid grid-cols-2 gap-3">
-              <F label="Primary Button">
+              <F label="Primary Button Label">
                 <input className="input" value={s.ctaLabel}
-                  onChange={e => set('ctaLabel', e.target.value)}
+                  onChange={e => setField('ctaLabel', e.target.value)}
                   placeholder="Shop Now" />
               </F>
               <F label="Primary Button URL">
                 <input className="input" value={s.ctaUrl}
-                  onChange={e => set('ctaUrl', e.target.value)}
+                  onChange={e => setField('ctaUrl', e.target.value)}
                   placeholder="/shop" />
               </F>
-              <F label="Secondary Button">
+              <F label="Secondary Button Label">
                 <input className="input" value={s.ctaSecondaryLabel}
-                  onChange={e => set('ctaSecondaryLabel', e.target.value)}
+                  onChange={e => setField('ctaSecondaryLabel', e.target.value)}
                   placeholder="New Arrivals (optional)" />
               </F>
               <F label="Secondary Button URL">
                 <input className="input" value={s.ctaSecondaryUrl}
-                  onChange={e => set('ctaSecondaryUrl', e.target.value)}
+                  onChange={e => setField('ctaSecondaryUrl', e.target.value)}
                   placeholder="/shop?filter=new" />
               </F>
             </div>
@@ -563,30 +598,25 @@ function SlideEditor({
             {/* Duration — image slides only */}
             {s.mediaType === 'image' && (
               <div className="pt-3 border-t" style={{ borderColor: '#F3F4F6' }}>
-                <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-3">Display Duration</p>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1">
-                    <F label="Seconds to show this slide">
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="range" min={2} max={20} step={1}
-                          value={s.slideDuration ?? 5}
-                          onChange={e => setS(p => ({ ...p, slideDuration: Number(e.target.value) }))}
-                          className="flex-1 accent-red-700"
-                          style={{ accentColor: 'var(--crimson)' }}
-                        />
-                        <div className="w-16 text-center">
-                          <span className="text-2xl font-bold" style={{ color: 'var(--crimson)' }}>
-                            {s.slideDuration ?? 5}
-                          </span>
-                          <span className="text-xs text-gray-400 block">seconds</span>
-                        </div>
-                      </div>
-                    </F>
+                <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-3">
+                  Display Duration
+                </p>
+                <F label="Seconds to show this slide (image slides only)">
+                  <div className="flex items-center gap-4">
+                    <input type="range" min={2} max={20} step={1}
+                      value={s.slideDuration ?? 5}
+                      onChange={e => setField('slideDuration', Number(e.target.value) as any)}
+                      className="flex-1" style={{ accentColor: 'var(--crimson)' }} />
+                    <div className="w-16 text-center flex-shrink-0">
+                      <span className="text-2xl font-bold" style={{ color: 'var(--crimson)' }}>
+                        {s.slideDuration ?? 5}
+                      </span>
+                      <span className="text-xs text-gray-400 block">seconds</span>
+                    </div>
                   </div>
-                </div>
+                </F>
                 <p className="text-xs text-gray-400 mt-1.5">
-                  For video slides the full video plays before advancing. This setting only applies to image slides.
+                  Videos play to completion before advancing regardless of this setting.
                 </p>
               </div>
             )}
@@ -597,28 +627,21 @@ function SlideEditor({
   )
 }
 
-// ─── BannerEditor — the main form for one banner ──────────────────────────────
+// ─── BannerEditor ─────────────────────────────────────────────────────────────
 
-interface BannerEditorState {
-  id:           string | null   // null = new banner
-  slides:       Slide[]
-  overlayStyle: string
-  textColor:    string
-  isActive:     boolean
-}
-
-function BannerEditor({
-  initial, onSave, onCancel, displayOrder,
-}: {
+function BannerEditor({ initial, onSave, onCancel, displayOrder }: {
   initial: BannerEditorState
   onSave: (b: BannerEditorState) => Promise<void>
   onCancel: () => void
   displayOrder: number
 }) {
-  const [state, setState] = useState<BannerEditorState>({ ...initial })
-  const [editingSlideIdx, setEditingSlideIdx] = useState<number | null>(null)
+  const [state, setState] = useState<BannerEditorState>(initial)
+  const [editingIdx, setEditingIdx] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [cloudName, setCloudName] = useState<string | null>(null)
+
+  // Re-initialise when initial changes (different banner opened)
+  useEffect(() => { setState(initial); setEditingIdx(null) }, [initial])
 
   useEffect(() => {
     supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').single()
@@ -628,67 +651,77 @@ function BannerEditor({
   const addSlide = () => {
     const next = [...state.slides, blankSlide()]
     setState(p => ({ ...p, slides: next }))
-    setEditingSlideIdx(next.length - 1)
+    setEditingIdx(next.length - 1)
   }
 
-  const updateSlide = (idx: number, updated: Slide) =>
-    setState(p => ({ ...p, slides: p.slides.map((s, i) => i === idx ? updated : s) }))
+  const updateSlide = useCallback((idx: number, updated: Slide) =>
+    setState(p => ({ ...p, slides: p.slides.map((s, i) => i === idx ? updated : s) })), [])
 
   const deleteSlide = (idx: number) => {
     if (state.slides.length <= 1) { toast.error('A banner must have at least one slide'); return }
-    if (!confirm('Delete this slide?')) return
+    if (!confirm(`Delete Slide ${idx + 1}?`)) return
     setState(p => ({ ...p, slides: p.slides.filter((_, i) => i !== idx) }))
+    if (editingIdx === idx) setEditingIdx(null)
+    else if (editingIdx !== null && editingIdx > idx) setEditingIdx(editingIdx - 1)
   }
 
   const moveSlide = (idx: number, dir: 'up' | 'down') => {
-    const swapIdx = dir === 'up' ? idx - 1 : idx + 1
-    if (swapIdx < 0 || swapIdx >= state.slides.length) return
-    const next = [...state.slides]
-    ;[next[idx], next[swapIdx]] = [next[swapIdx], next[idx]]
+    const swap = dir === 'up' ? idx - 1 : idx + 1
+    if (swap < 0 || swap >= state.slides.length) return
+    const next = [...state.slides];
+    [next[idx], next[swap]] = [next[swap], next[idx]]
     setState(p => ({ ...p, slides: next }))
   }
 
   const handleSave = async () => {
-    const hasMedia = state.slides.every(s => s.imageUrl || s.videoUrl)
-    if (!hasMedia) {
-      toast.error('Every slide needs an image or video')
+    // Validate all slides have media
+    const invalid = state.slides.filter(s =>
+      s.mediaType === 'video' ? !s.videoUrl : !s.imageUrl
+    )
+    if (invalid.length > 0) {
+      toast.error(`${invalid.length} slide(s) are missing media — upload an image or video for each`)
+      return
+    }
+    // Validate CTAs have URLs if labels are set
+    const badCta = state.slides.filter(s => s.ctaLabel && !s.ctaUrl)
+    if (badCta.length > 0) {
+      toast.error('Some slides have a CTA label but no URL — add a URL or clear the label')
       return
     }
     setSaving(true)
     try { await onSave(state) }
-    catch (e: any) { toast.error(e.message) }
+    catch (e: any) { toast.error('Save failed: ' + e.message) }
     setSaving(false)
   }
 
   return (
     <div className="card p-5 border-2 mb-6" style={{ borderColor: 'var(--crimson)' }}>
-      {/* Editor header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
           <Layers size={18} style={{ color: 'var(--crimson)' }} />
           <h2 className="font-semibold text-gray-900">{state.id ? 'Edit Banner' : 'New Banner'}</h2>
-          <span className="text-xs text-gray-400">{state.slides.length} slide{state.slides.length > 1 ? 's' : ''}</span>
+          <span className="text-xs text-gray-400">{state.slides.length} slide{state.slides.length !== 1 ? 's' : ''}</span>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={onCancel} className="btn btn-secondary btn-sm">Cancel</button>
           <button type="button" onClick={handleSave} disabled={saving}
             className="btn btn-primary btn-sm flex items-center gap-2">
             {saving && <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />}
-            {saving ? 'Saving to database...' : '💾 Save Banner'}
+            {saving ? 'Saving...' : '💾 Save Banner'}
           </button>
         </div>
       </div>
 
-      {/* Global settings row */}
+      {/* Global settings */}
       <div className="flex flex-wrap gap-4 p-4 rounded-xl mb-5" style={{ background: '#F9FAFB', border: '1px solid #E5E7EB' }}>
-        <div className="flex-1 min-w-40">
+        <div className="flex-1 min-w-36">
           <label className="text-xs font-medium text-gray-500 mb-1.5 block">Overlay Style</label>
           <select className="input" value={state.overlayStyle}
             onChange={e => setState(p => ({ ...p, overlayStyle: e.target.value }))}>
             {OVERLAYS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
-        <div className="flex-1 min-w-40">
+        <div className="flex-1 min-w-36">
           <label className="text-xs font-medium text-gray-500 mb-1.5 block">Text Colour</label>
           <select className="input" value={state.textColor}
             onChange={e => setState(p => ({ ...p, textColor: e.target.value }))}>
@@ -700,92 +733,85 @@ function BannerEditor({
             <input type="checkbox" checked={state.isActive}
               onChange={e => setState(p => ({ ...p, isActive: e.target.checked }))}
               className="w-4 h-4" style={{ accentColor: 'var(--crimson)' }} />
-            <span className="text-gray-700 font-medium">Active</span>
+            <span className="text-gray-700 font-medium">Active on storefront</span>
           </label>
         </div>
       </div>
 
-      {/* Slide info */}
       {state.slides.length > 1 && (
-        <div className="text-xs text-gray-500 flex items-center gap-1.5 mb-3 px-1">
+        <p className="text-xs text-gray-400 flex items-center gap-1.5 mb-3 px-1">
           <Layers size={11} />
-          {state.slides.length} slides — auto-rotate every 5 seconds on storefront
-        </div>
+          {state.slides.length} slides — image slides rotate per duration, videos play to end
+        </p>
       )}
 
-      {/* Slide cards grid */}
+      {/* Slide grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
         {state.slides.map((slide, idx) => (
           <SlideCard
-            key={slide.id}
+            key={idx}
             slide={slide}
             index={idx}
             total={state.slides.length}
             overlayStyle={state.overlayStyle}
             textColor={state.textColor}
-            isActive={editingSlideIdx === idx}
-            onEdit={() => setEditingSlideIdx(idx)}
+            isActive={editingIdx === idx}
+            onEdit={() => setEditingIdx(idx)}
             onDelete={() => deleteSlide(idx)}
             onMoveUp={() => moveSlide(idx, 'up')}
             onMoveDown={() => moveSlide(idx, 'down')}
           />
         ))}
-
-        {/* Add slide card */}
         <button type="button" onClick={addSlide}
-          className="rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 transition-all hover:border-red-300"
+          className="rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 hover:border-red-300 transition-colors"
           style={{ aspectRatio: '16/7', minHeight: 120, borderColor: '#E5E7EB' }}>
           <Plus size={20} className="text-gray-300" />
           <p className="text-xs font-medium text-gray-400">Add Slide</p>
         </button>
       </div>
 
-      {/* Slide editor drawer */}
-      {editingSlideIdx !== null && (
+      {editingIdx !== null && editingIdx < state.slides.length && (
         <SlideEditor
-          slide={state.slides[editingSlideIdx]}
+          slide={state.slides[editingIdx]}
           cloudName={cloudName}
-          onUpdate={updated => updateSlide(editingSlideIdx, updated)}
-          onClose={() => setEditingSlideIdx(null)}
+          onUpdate={updated => updateSlide(editingIdx, updated)}
+          onClose={() => setEditingIdx(null)}
         />
       )}
     </div>
   )
 }
 
-// ─── BannerListCard — compact card in the list view ───────────────────────────
+// ─── BannerListCard ───────────────────────────────────────────────────────────
 
-function BannerListCard({
-  banner, index, total,
-  onEdit, onDelete, onToggle, onMoveUp, onMoveDown,
-}: {
+function BannerListCard({ banner, index, total, onEdit, onDelete, onToggle, onMoveUp, onMoveDown }: {
   banner: BannerRow; index: number; total: number
   onEdit: () => void; onDelete: () => void; onToggle: () => void
   onMoveUp: () => void; onMoveDown: () => void
 }) {
-  const slides: Slide[] = parseSlidesFromRow(banner)
-  const firstSlide = slides[0]
-  let slideCount = 1
-  try { if (banner.slides) slideCount = JSON.parse(banner.slides).length } catch {}
+  // Memoised so re-parsing doesn't happen on unrelated parent re-renders
+  const { slides, slideCount } = useMemo(() => {
+    const s = parseSlidesFromRow(banner)
+    return { slides: s, slideCount: s.length }
+  }, [banner.slides, banner.image_url, banner.video_url, banner.video_urls])
+
+  const first = slides[0]
 
   return (
-    <div className="card p-0 overflow-hidden flex flex-col sm:flex-row gap-0">
-      {/* Thumbnail */}
+    <div className="card p-0 overflow-hidden flex flex-col sm:flex-row">
       <div className="relative flex-shrink-0 sm:w-40 bg-gray-100" style={{ minHeight: 80 }}>
-        {firstSlide?.videoUrl ? (
-          <video src={firstSlide.videoUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover" />
-        ) : firstSlide?.imageUrl ? (
-          <img src={firstSlide.imageUrl} alt="" className="absolute inset-0 w-full h-full object-cover"
-            style={{ objectPosition: firstSlide.imageFocus || 'center' }} />
+        {first?.mediaType === 'video' && first.videoUrl ? (
+          <video src={first.videoUrl} autoPlay muted loop playsInline className="absolute inset-0 w-full h-full object-cover" />
+        ) : first?.imageUrl ? (
+          <img src={first.imageUrl} alt="" className="absolute inset-0 w-full h-full object-cover"
+            style={{ objectPosition: first.imageFocus || 'center' }} />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center" style={{ background: '#1A0E0A' }}>
             <ImageIcon size={20} className="text-white/20" />
           </div>
         )}
         <div className="absolute top-1.5 left-1.5 flex gap-1">
-          <span className="text-xs bg-black/60 text-white px-1.5 py-0.5 rounded" style={{ fontSize: 9 }}>
-            #{index + 1}
-          </span>
+          <span className="text-xs bg-black/60 text-white px-1.5 py-0.5 rounded" style={{ fontSize: 9 }}>#{index + 1}</span>
           {slideCount > 1 && (
             <span className="text-xs bg-black/60 text-white px-1.5 py-0.5 rounded flex items-center gap-0.5" style={{ fontSize: 9 }}>
               <Layers size={8} /> {slideCount}
@@ -794,140 +820,86 @@ function BannerListCard({
         </div>
       </div>
 
-      {/* Info */}
       <div className="flex-1 flex items-center gap-3 px-4 py-3 min-w-0">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-0.5">
+          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
             <p className="font-semibold text-gray-900 truncate text-sm">
-              {firstSlide?.heading || '(No heading)'}{firstSlide?.headingItalic ? ` ${firstSlide.headingItalic}` : ''}
+              {first?.heading || '(No heading)'}{first?.headingItalic ? ` ${first.headingItalic}` : ''}
             </p>
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${banner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
               {banner.is_active ? 'Active' : 'Hidden'}
             </span>
           </div>
-          {firstSlide?.subheading && (
-            <p className="text-xs text-gray-400 truncate">{firstSlide.subheading}</p>
-          )}
+          {first?.subheading && <p className="text-xs text-gray-400 truncate">{first.subheading}</p>}
           <div className="flex gap-3 mt-1 text-xs text-gray-400 flex-wrap">
-            <span>CTA: {firstSlide?.ctaLabel} → {firstSlide?.ctaUrl}</span>
-            <span>{banner.overlay_style || 'dark'} overlay</span>
+            {first?.ctaLabel && <span>CTA: {first.ctaLabel} → {first.ctaUrl}</span>}
+            <span>{banner.overlay_style || 'dark'} overlay · {banner.text_color || 'white'} text</span>
           </div>
         </div>
-
-        {/* Actions */}
         <div className="flex items-center gap-1 flex-shrink-0">
-          <button type="button" onClick={onMoveUp} disabled={index === 0}
-            className="p-1.5 hover:bg-gray-100 rounded disabled:opacity-30" title="Move up">
-            <ChevronUp size={14} />
-          </button>
-          <button type="button" onClick={onMoveDown} disabled={index === total - 1}
-            className="p-1.5 hover:bg-gray-100 rounded disabled:opacity-30" title="Move down">
-            <ChevronDown size={14} />
-          </button>
-          <button type="button" onClick={onEdit}
-            className="p-1.5 hover:bg-gray-100 rounded" title="Edit">
-            <Edit2 size={14} style={{ color: 'var(--crimson)' }} />
-          </button>
-          <button type="button" onClick={onToggle}
-            className="p-1.5 hover:bg-gray-100 rounded" title={banner.is_active ? 'Hide' : 'Show'}>
+          <button type="button" onClick={onMoveUp} disabled={index === 0} className="p-1.5 hover:bg-gray-100 rounded disabled:opacity-30"><ChevronUp size={14} /></button>
+          <button type="button" onClick={onMoveDown} disabled={index === total - 1} className="p-1.5 hover:bg-gray-100 rounded disabled:opacity-30"><ChevronDown size={14} /></button>
+          <button type="button" onClick={onEdit} className="p-1.5 hover:bg-gray-100 rounded"><Edit2 size={14} style={{ color: 'var(--crimson)' }} /></button>
+          <button type="button" onClick={onToggle} className="p-1.5 hover:bg-gray-100 rounded">
             {banner.is_active ? <EyeOff size={14} className="text-gray-400" /> : <Eye size={14} className="text-green-500" />}
           </button>
-          <button type="button" onClick={onDelete}
-            className="p-1.5 hover:bg-red-50 rounded" title="Delete">
-            <Trash2 size={14} className="text-red-400" />
-          </button>
+          <button type="button" onClick={onDelete} className="p-1.5 hover:bg-red-50 rounded"><Trash2 size={14} className="text-red-400" /></button>
         </div>
       </div>
     </div>
   )
 }
 
-// ─── Main page ────────────────────────────────────────────────────────────────
+// ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function BannersPage() {
   const [banners, setBanners] = useState<BannerRow[]>([])
+  const [loading, setLoading] = useState(true)
   const [editingBanner, setEditingBanner] = useState<BannerEditorState | null>(null)
 
   useEffect(() => {
     supabase.from('banners').select('*').order('display_order')
-      .then(({ data }) => setBanners((data || []) as BannerRow[]))
+      .then(({ data, error }) => {
+        if (error) toast.error('Failed to load banners: ' + error.message)
+        setBanners((data || []) as BannerRow[])
+        setLoading(false)
+      })
   }, [])
 
-  const buildPayload = (state: BannerEditorState, displayOrder: number) => {
-    const firstSlide = state.slides[0]
-    // Back-fill legacy columns from first slide for backwards compat
-    return {
-      image_url:             firstSlide?.imageUrl || '',
-      image_focus:           firstSlide?.imageFocus || 'center',
-      video_url:             state.slides.find(s => s.videoUrl)?.videoUrl || null,
-      video_urls:            null,  // deprecated — use slides column
-      slides:                JSON.stringify(state.slides),
-      heading:               firstSlide?.heading || '',
-      heading_italic:        firstSlide?.headingItalic || '',
-      subheading:            firstSlide?.subheading || null,
-      badge_text:            firstSlide?.badgeText || null,
-      cta_label:             firstSlide?.ctaLabel || 'Shop Now',
-      cta_url:               firstSlide?.ctaUrl || '/shop',
-      cta_secondary_label:   firstSlide?.ctaSecondaryLabel || null,
-      cta_secondary_url:     firstSlide?.ctaSecondaryUrl || null,
-      overlay_style:         state.overlayStyle,
-      text_color:            state.textColor,
-      is_active:             state.isActive,
-      display_order:         displayOrder,
-    }
-  }
-
   const handleSave = async (state: BannerEditorState) => {
+    const order = state.id
+      ? banners.find(b => b.id === state.id)?.display_order ?? banners.length + 1
+      : banners.length + 1
+    const payload = buildPayload(state, order)
+
     if (state.id) {
-      const banner = banners.find(b => b.id === state.id)!
-      const payload = buildPayload(state, banner.display_order)
       const { data, error } = await supabase.from('banners').update(payload).eq('id', state.id).select().single()
       if (error) throw new Error(error.message)
       const saved = data as BannerRow
-      // Warn if slides column doesn't exist in DB yet
-      if (saved.slides === undefined && payload.slides) {
-        toast.error('⚠️ Run add-banner-slides.sql in Supabase first — slides data was not saved!', { duration: 8000 })
+      if ('slides' in saved && saved.slides === null && payload.slides) {
+        toast('⚠️ Run add-banner-slides.sql in Supabase to enable multi-slide banners', { duration: 8000, icon: '⚠️' })
       }
       setBanners(prev => prev.map(b => b.id === state.id ? saved : b))
-      toast.success('Banner updated!')
+      toast.success('Banner saved!')
     } else {
-      const payload = buildPayload(state, banners.length + 1)
       const { data, error } = await supabase.from('banners').insert(payload).select().single()
       if (error) throw new Error(error.message)
-      const saved = data as BannerRow
-      if (saved.slides === undefined && payload.slides) {
-        toast.error('⚠️ Run add-banner-slides.sql in Supabase first — slides data was not saved!', { duration: 8000 })
-      }
-      setBanners(prev => [...prev, saved])
+      setBanners(prev => [...prev, data as BannerRow])
       toast.success('Banner created!')
     }
     setEditingBanner(null)
   }
 
-  const startNew = () => setEditingBanner({
-    id: null,
-    slides: [blankSlide()],
-    overlayStyle: 'dark',
-    textColor: 'white',
-    isActive: true,
-  })
-
-  const startEdit = (b: BannerRow) => setEditingBanner({
-    id: b.id,
-    slides: parseSlidesFromRow(b),
-    overlayStyle: b.overlay_style || 'dark',
-    textColor: b.text_color || 'white',
-    isActive: b.is_active,
-  })
-
-  const toggleActive = async (id: string, active: boolean) => {
-    await supabase.from('banners').update({ is_active: !active }).eq('id', id)
-    setBanners(prev => prev.map(b => b.id === id ? { ...b, is_active: !active } : b))
+  const toggleActive = async (id: string, current: boolean) => {
+    const { error } = await supabase.from('banners').update({ is_active: !current }).eq('id', id)
+    if (error) { toast.error('Failed to update: ' + error.message); return }
+    setBanners(prev => prev.map(b => b.id === id ? { ...b, is_active: !current } : b))
   }
 
   const deleteBanner = async (id: string) => {
-    if (!confirm('Delete this banner?')) return
-    await supabase.from('banners').delete().eq('id', id)
+    if (!confirm('Delete this banner permanently?')) return
+    const { error } = await supabase.from('banners').delete().eq('id', id)
+    if (error) { toast.error('Delete failed: ' + error.message); return }
     setBanners(prev => prev.filter(b => b.id !== id))
     toast.success('Banner deleted')
   }
@@ -937,10 +909,11 @@ export default function BannersPage() {
     const swapIdx = dir === 'up' ? idx - 1 : idx + 1
     if (swapIdx < 0 || swapIdx >= banners.length) return
     const a = banners[idx], b2 = banners[swapIdx]
-    await Promise.all([
+    const [r1, r2] = await Promise.all([
       supabase.from('banners').update({ display_order: b2.display_order }).eq('id', a.id),
       supabase.from('banners').update({ display_order: a.display_order }).eq('id', b2.id),
     ])
+    if (r1.error || r2.error) { toast.error('Reorder failed'); return }
     const updated = [...banners]
     updated[idx] = { ...a, display_order: b2.display_order }
     updated[swapIdx] = { ...b2, display_order: a.display_order }
@@ -957,7 +930,8 @@ export default function BannersPage() {
               Each banner is a slideshow — add multiple slides with images or videos and individual CTAs
             </p>
           </div>
-          <button type="button" onClick={startNew} className="btn btn-primary flex items-center gap-2">
+          <button type="button" onClick={() => setEditingBanner({ id: null, slides: [blankSlide()], overlayStyle: 'dark', textColor: 'white', isActive: true })}
+            className="btn btn-primary flex items-center gap-2">
             <Plus size={15} /> New Banner
           </button>
         </div>
@@ -971,30 +945,35 @@ export default function BannersPage() {
           />
         )}
 
-        <div className="space-y-3">
-          {banners.map((b, idx) => (
-            <BannerListCard
-              key={b.id}
-              banner={b}
-              index={idx}
-              total={banners.length}
-              onEdit={() => startEdit(b)}
-              onDelete={() => deleteBanner(b.id)}
-              onToggle={() => toggleActive(b.id, b.is_active)}
-              onMoveUp={() => moveOrder(b.id, 'up')}
-              onMoveDown={() => moveOrder(b.id, 'down')}
-            />
-          ))}
-          {banners.length === 0 && !editingBanner && (
-            <div className="card p-12 text-center">
-              <Layers size={32} className="mx-auto mb-3 text-gray-200" />
-              <p className="text-sm text-gray-400 mb-4">No banners yet</p>
-              <button type="button" onClick={startNew} className="btn btn-primary btn-sm">
-                <Plus size={13} /> Create First Banner
-              </button>
-            </div>
-          )}
-        </div>
+        {loading ? (
+          <div className="space-y-3">
+            {[1, 2].map(i => <div key={i} className="skeleton h-20 rounded-xl" />)}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {banners.map((b, idx) => (
+              <BannerListCard
+                key={b.id} banner={b} index={idx} total={banners.length}
+                onEdit={() => setEditingBanner({ id: b.id, slides: parseSlidesFromRow(b), overlayStyle: b.overlay_style || 'dark', textColor: b.text_color || 'white', isActive: b.is_active })}
+                onDelete={() => deleteBanner(b.id)}
+                onToggle={() => toggleActive(b.id, b.is_active)}
+                onMoveUp={() => moveOrder(b.id, 'up')}
+                onMoveDown={() => moveOrder(b.id, 'down')}
+              />
+            ))}
+            {banners.length === 0 && (
+              <div className="card p-12 text-center">
+                <Layers size={32} className="mx-auto mb-3 text-gray-200" />
+                <p className="text-sm text-gray-400 mb-4">No banners yet</p>
+                <button type="button"
+                  onClick={() => setEditingBanner({ id: null, slides: [blankSlide()], overlayStyle: 'dark', textColor: 'white', isActive: true })}
+                  className="btn btn-primary btn-sm">
+                  <Plus size={13} /> Create First Banner
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </AdminLayout>
   )
