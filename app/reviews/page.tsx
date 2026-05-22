@@ -58,15 +58,35 @@ export default function ReviewsPage() {
     load(tab)
   }, [tab, load])
 
+  const syncProductRating = async (productId: string) => {
+    // Recalculate average_rating and review_count from approved reviews
+    const { data } = await supabase
+      .from('reviews')
+      .select('rating')
+      .eq('product_id', productId)
+      .eq('is_approved', true)
+    if (!data) return
+    const count = data.length
+    const avg = count > 0 ? Math.round((data.reduce((s: number, r: any) => s + r.rating, 0) / count) * 10) / 10 : 0
+    await supabase.from('products').update({ average_rating: avg, review_count: count }).eq('id', productId)
+  }
+
   const approve = async (id: string) => {
+    const review = reviews.find(r => r.id === id)
     const { error } = await supabase.from('reviews').update({ is_approved: true }).eq('id', id)
     if (error) { toast.error('Failed to approve: ' + error.message); return }
     setReviews(prev => prev.filter(r => r.id !== id))
     setCounts(prev => ({ ...prev, pending: Math.max(0, prev.pending - 1), approved: prev.approved + 1 }))
+    // Sync product rating
+    if (review?.products?.slug) {
+      const { data: prod } = await supabase.from('products').select('id').eq('slug', review.products.slug).maybeSingle()
+      if (prod?.id) syncProductRating(prod.id).catch(() => {})
+    }
     toast.success('Review approved — now visible on storefront')
   }
 
   const del = async (id: string, productName: string) => {
+    const review = reviews.find(r => r.id === id)
     const ok = await confirm({
       title: 'Delete Review',
       message: `Permanently delete this review for "${productName}"? This cannot be undone.`,
@@ -82,6 +102,11 @@ export default function ReviewsPage() {
       pending:  tab === 'pending'  ? Math.max(0, prev.pending  - 1) : prev.pending,
       approved: tab === 'approved' ? Math.max(0, prev.approved - 1) : prev.approved,
     }))
+    // Sync product rating if an approved review was deleted
+    if (tab === 'approved' && review?.products?.slug) {
+      const { data: prod } = await supabase.from('products').select('id').eq('slug', review.products.slug).maybeSingle()
+      if (prod?.id) syncProductRating(prod.id).catch(() => {})
+    }
     toast.success('Review deleted')
   }
 

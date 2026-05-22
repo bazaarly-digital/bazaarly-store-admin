@@ -158,6 +158,17 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
     // Fix — also update slug when name changes so storefront shows correct name
     const newSlug = slugify(form.name)
 
+    // Check slug uniqueness (exclude the current product)
+    if (newSlug !== form.slug) {
+      const { data: slugExists } = await supabase.from('products')
+        .select('id').eq('slug', newSlug).neq('id', params.id).maybeSingle()
+      if (slugExists) {
+        toast.error(`Slug "${newSlug}" is already used by another product.`)
+        setSaving(false)
+        return
+      }
+    }
+
     const { error } = await supabase.from('products').update({
       name: form.name,
       slug: newSlug,           // ← slug kept in sync with name

@@ -101,6 +101,13 @@ export default function NewProductPage() {
     setLoading(true)
     const slug = form.slug || genSlug(form.name)
     try {
+      // Check for duplicate slug
+      const { data: existing } = await supabase.from('products').select('id').eq('slug', slug).maybeSingle()
+      if (existing) {
+        toast.error(`A product with slug "${slug}" already exists. Edit the slug field to make it unique.`)
+        setLoading(false)
+        return
+      }
       const productData = {
         name: form.name, slug, description: form.description, fabric: form.fabric,
         weave_type: form.weaveType, origin_region: form.originRegion,

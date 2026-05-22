@@ -85,7 +85,8 @@ export default function NotificationsPage() {
     })
     if (!ok) return
     // Delete without the fake UUID hack
-    const { error } = await supabase.from('admin_notifications').delete().gte('created_at', '2000-01-01')
+    // Delete all notifications up to this point in time
+    const { error } = await supabase.from('admin_notifications').delete().lte('created_at', new Date().toISOString())
     if (error) { toast.error('Failed to clear: ' + error.message); return }
     setNotifications([])
     toast.success('All notifications cleared')

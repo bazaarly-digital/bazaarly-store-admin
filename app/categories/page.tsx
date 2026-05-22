@@ -113,6 +113,8 @@ export default function CategoriesPage() {
   }, [])
 
   const uploadImage = async (file: File) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+    if (!allowed.includes(file.type)) { toast.error('Use JPEG, PNG or WebP only'); return }
     if (file.size > 5 * 1024 * 1024) { toast.error('Image must be under 5MB'); return }
     setUploading(true)
     try {

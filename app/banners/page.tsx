@@ -8,6 +8,7 @@ import {
   Check, Layers,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useConfirm } from '@/components/ui/ConfirmModal'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -859,6 +860,7 @@ export default function BannersPage() {
   const [banners, setBanners] = useState<BannerRow[]>([])
   const [loading, setLoading] = useState(true)
   const [editingBanner, setEditingBanner] = useState<BannerEditorState | null>(null)
+  const { confirm, ConfirmModal } = useConfirm()
 
   useEffect(() => {
     supabase.from('banners').select('*').order('display_order')
@@ -900,7 +902,8 @@ export default function BannersPage() {
   }
 
   const deleteBanner = async (id: string) => {
-    if (!confirm('Delete this banner permanently?')) return
+    const ok = await confirm({ title: 'Delete Banner?', message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true })
+    if (!ok) return
     const { error } = await supabase.from('banners').delete().eq('id', id)
     if (error) { toast.error('Delete failed: ' + error.message); return }
     setBanners(prev => prev.filter(b => b.id !== id))
@@ -978,6 +981,7 @@ export default function BannersPage() {
           </div>
         )}
       </div>
+      {ConfirmModal}
     </AdminLayout>
   )
 }

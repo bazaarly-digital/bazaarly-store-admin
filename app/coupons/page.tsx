@@ -107,10 +107,9 @@ export default function CouponsPage() {
       toast.error('Per user limit cannot exceed max total uses'); return
     }
 
-    if (form.expiryDate) {
+    if (form.expiryDate && !editId) {
       const expiry = new Date(form.expiryDate)
-      if (expiry < new Date() && !editId) {
-        // Warn for new coupons — allow editing existing expired coupons
+      if (expiry < new Date()) {
         toast.error('Expiry date is in the past — the coupon will be immediately expired'); return
       }
     }
@@ -275,7 +274,7 @@ export default function CouponsPage() {
                   Expiry Date
                 </label>
                 <input type="date" className="input" value={form.expiryDate}
-                  min={new Date().toISOString().split('T')[0]}
+                  min={editId ? undefined : new Date().toISOString().split('T')[0]}
                   onChange={e => setForm(p => ({ ...p, expiryDate: e.target.value }))} />
               </div>
               <div className="flex items-end pb-0.5">
