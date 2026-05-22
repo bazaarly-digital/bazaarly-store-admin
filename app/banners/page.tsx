@@ -18,13 +18,16 @@ const TEXT_COLOR_OPTIONS = [
   { value: 'dark',  label: 'Dark' },
 ]
 
+const DEFAULT_SLIDE = { imageUrl: '', imageFocus: 'center', heading: '', headingItalic: '', subheading: '', badgeText: '', ctaLabel: 'Shop Now', ctaUrl: '/shop', ctaSecondaryLabel: '', ctaSecondaryUrl: '' }
+
 const DEFAULT_FORM = {
   imageUrl: '', imageFocus: 'center',
-  videoUrls: [''],   // array of video URLs — multiple videos supported
+  videoUrls: [''],
   heading: '', headingItalic: '', subheading: '', badgeText: '',
   ctaLabel: 'Shop Now', ctaUrl: '/shop',
   ctaSecondaryLabel: '', ctaSecondaryUrl: '',
   overlayStyle: 'dark', textColor: 'white', isActive: true,
+  slides: [] as typeof DEFAULT_SLIDE[],   // empty = use main image; populated = slideshow mode
 }
 
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -105,12 +108,12 @@ export default function BannersPage() {
   const save = async () => {
     if (!form.imageUrl) { toast.error('Please upload a banner image (required as fallback for video)'); return }
     const validVideos = (form.videoUrls || []).filter((v: string) => v.trim())
+    const validSlides = (form.slides || []).filter((s: any) => s.imageUrl?.trim())
     const payload = {
       image_url: form.imageUrl, image_focus: form.imageFocus,
-      // Store first video in legacy video_url for backwards compat
       video_url: validVideos[0] || null,
-      // Store all videos as JSON array in video_urls
       video_urls: validVideos.length > 0 ? JSON.stringify(validVideos) : null,
+      slides: validSlides.length > 0 ? JSON.stringify(validSlides) : null,
       heading: form.heading, heading_italic: form.headingItalic, subheading: form.subheading || null,
       badge_text: form.badgeText || null, cta_label: form.ctaLabel, cta_url: form.ctaUrl,
       cta_secondary_label: form.ctaSecondaryLabel || null, cta_secondary_url: form.ctaSecondaryUrl || null,
@@ -141,9 +144,13 @@ export default function BannersPage() {
     } catch { if (b.video_url) videoUrls = [b.video_url] }
     if (!videoUrls.length) videoUrls = ['']
 
+    let slides: typeof DEFAULT_SLIDE[] = []
+    try { if (b.slides) slides = JSON.parse(b.slides) } catch {}
+
     setForm({
       imageUrl: b.image_url || '', imageFocus: b.image_focus || 'center',
       videoUrls,
+      slides,
       heading: b.heading || '', headingItalic: b.heading_italic || '', subheading: b.subheading || '',
       badgeText: b.badge_text || '', ctaLabel: b.cta_label || 'Shop Now', ctaUrl: b.cta_url || '/shop',
       ctaSecondaryLabel: b.cta_secondary_label || '', ctaSecondaryUrl: b.cta_secondary_url || '',
@@ -369,6 +376,88 @@ export default function BannersPage() {
                 <F label="Secondary Button Label"><input className="input" value={form.ctaSecondaryLabel} onChange={e => setForm((p: any) => ({ ...p, ctaSecondaryLabel: e.target.value }))} placeholder="e.g. New Arrivals" /></F>
                 <F label="Secondary Button URL"><input className="input" value={form.ctaSecondaryUrl} onChange={e => setForm((p: any) => ({ ...p, ctaSecondaryUrl: e.target.value }))} placeholder="/shop?filter=new" /></F>
               </div>
+            </div>
+
+            {/* SLIDES — multiple images with individual CTAs */}
+            <div className="border-t border-gray-100 pt-5 mb-5">
+              <div className="flex items-center justify-between mb-1">
+                <div>
+                  <p className="text-sm font-semibold text-gray-700">Image Slides <span className="text-xs font-normal text-gray-400">(optional)</span></p>
+                  <p className="text-xs text-gray-400 mt-0.5">Add multiple images — each with its own heading and CTA. They auto-rotate every 5 seconds. Leave empty to use the single image above.</p>
+                </div>
+                <button type="button" onClick={() => setForm((p: any) => ({ ...p, slides: [...(p.slides || []), { ...DEFAULT_SLIDE }] }))}
+                  className="btn btn-secondary text-xs flex items-center gap-1 flex-shrink-0">
+                  <Plus size={12} /> Add Slide
+                </button>
+              </div>
+
+              {(form.slides || []).length > 0 && (
+                <div className="space-y-4 mt-4">
+                  {(form.slides || []).map((slide: any, idx: number) => (
+                    <div key={idx} className="border rounded-xl p-4" style={{ borderColor: '#E5E7EB' }}>
+                      <div className="flex items-center justify-between mb-3">
+                        <p className="text-xs font-semibold text-gray-600">Slide {idx + 1}</p>
+                        <button type="button" onClick={() => setForm((p: any) => ({ ...p, slides: (p.slides || []).filter((_: any, i: number) => i !== idx) }))}
+                          className="p-1 text-red-400 hover:text-red-600"><X size={14} /></button>
+                      </div>
+
+                      {/* Slide image upload */}
+                      <div className="mb-3">
+                        {slide.imageUrl ? (
+                          <div className="space-y-2">
+                            <div className="relative w-full rounded overflow-hidden border border-gray-200" style={{ height: 120 }}>
+                              <img src={slide.imageUrl} alt={`Slide ${idx+1}`} className="w-full h-full object-cover" />
+                            </div>
+                            <div className="flex gap-2">
+                              <input className="input text-xs flex-1" value={slide.imageFocus || 'center'}
+                                onChange={e => setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, imageFocus: e.target.value } : s) }))}
+                                placeholder="Object position: center, 50% 30%, etc" />
+                              <button type="button" onClick={() => setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, imageUrl: '' } : s) }))}
+                                className="btn btn-secondary text-xs"><X size={12} /></button>
+                            </div>
+                          </div>
+                        ) : (
+                          <label className="flex flex-col items-center justify-center h-20 border-2 border-dashed rounded-lg cursor-pointer hover:border-red-300 transition-colors"
+                            style={{ borderColor: '#E5E7EB' }}>
+                            <Upload size={16} className="text-gray-400 mb-1" />
+                            <p className="text-xs text-gray-400">Upload slide image</p>
+                            <input type="file" className="hidden" accept="image/*"
+                              onChange={async e => {
+                                const file = e.target.files?.[0]; if (!file) return
+                                const cloudName = await getCloudName(); if (!cloudName) return
+                                const fd = new FormData()
+                                fd.append('file', file); fd.append('upload_preset', 'skss_banners'); fd.append('folder', 'skss/banners')
+                                const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
+                                const data = await res.json()
+                                if (data.secure_url) setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, imageUrl: data.secure_url } : s) }))
+                              }} />
+                          </label>
+                        )}
+                      </div>
+
+                      {/* Slide text + CTA */}
+                      <div className="form-grid-2 gap-2">
+                        {[
+                          ['Badge', 'badgeText', 'e.g. Wedding Collection'],
+                          ['Heading', 'heading', 'e.g. Draped in'],
+                          ['Heading Italic', 'headingItalic', 'e.g. Royal Elegance'],
+                          ['Subheading', 'subheading', 'Short line of text'],
+                          ['CTA Label', 'ctaLabel', 'Shop Now'],
+                          ['CTA URL', 'ctaUrl', '/shop'],
+                          ['Secondary CTA Label', 'ctaSecondaryLabel', 'New Arrivals'],
+                          ['Secondary CTA URL', 'ctaSecondaryUrl', '/shop?filter=new'],
+                        ].map(([label, key, placeholder]) => (
+                          <div key={key}>
+                            <label className="text-xs text-gray-500 mb-1 block">{label}</label>
+                            <input className="input" value={(slide as any)[key] || ''} placeholder={placeholder}
+                              onChange={e => setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, [key]: e.target.value } : s) }))} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* STYLE */}
