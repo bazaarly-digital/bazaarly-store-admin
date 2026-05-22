@@ -107,8 +107,7 @@ export default function PermissionsPage() {
   }, [])
 
   const toggle = (role: 'staff' | 'admin', feature: string) => {
-    if (!isSuperAdmin) return
-    // Prevent toggling permissions feature for non-superadmin — always locked
+    if (!isSuperAdmin) { toast.error('Only superadmin can change permissions'); return }
     if (feature === 'permissions' || feature === 'reset') return
     setPermissions(prev => ({
       ...prev,
@@ -123,11 +122,12 @@ export default function PermissionsPage() {
       staff:    { ...DEFAULT_PERMISSIONS.staff,    ...permissions.staff },
       admin:    { ...DEFAULT_PERMISSIONS.admin,    ...permissions.admin },
     }
-    await supabase.from('site_config').upsert(
+    const { error } = await supabase.from('site_config').upsert(
       { key: 'role_permissions', value: JSON.stringify(toSave) },
       { onConflict: 'key' }
     )
-    toast.success('Permissions saved! Changes take effect on next page load.')
+    if (error) toast.error('Save failed: ' + error.message)
+    else toast.success('Permissions saved! Changes take effect on next page load.')
     setSaving(false)
   }
 
@@ -138,7 +138,11 @@ export default function PermissionsPage() {
 
   if (checking) return (
     <AdminLayout>
-      <div className="text-center py-20 text-sm text-gray-400">Checking permissions...</div>
+      <div className="max-w-4xl space-y-4 pt-4">
+        <div className="skeleton h-8 w-48 rounded" />
+        <div className="skeleton h-12 rounded-xl" />
+        <div className="skeleton h-64 rounded-xl" />
+      </div>
     </AdminLayout>
   )
 
@@ -202,7 +206,7 @@ export default function PermissionsPage() {
               </div>
               {role !== 'superadmin' && (
                 <p className="text-xs text-gray-500">
-                  {Object.values(permissions[role] || {}).filter(Boolean).length} / {FEATURES.length} features enabled
+                  {Object.entries(permissions[role] || {}).filter(([k,v]) => v && k !== 'permissions' && k !== 'reset').length} / {FEATURES.filter(f => f.key !== 'permissions' && f.key !== 'reset').length} features enabled
                 </p>
               )}
               {role === 'superadmin' && (
