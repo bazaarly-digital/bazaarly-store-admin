@@ -18,7 +18,14 @@ const TEXT_COLOR_OPTIONS = [
   { value: 'dark',  label: 'Dark' },
 ]
 
-const DEFAULT_SLIDE = { imageUrl: '', imageFocus: 'center', heading: '', headingItalic: '', subheading: '', badgeText: '', ctaLabel: 'Shop Now', ctaUrl: '/shop', ctaSecondaryLabel: '', ctaSecondaryUrl: '' }
+const DEFAULT_SLIDE = {
+  mediaType: 'image' as 'image' | 'video',   // 'image' or 'video'
+  imageUrl: '', imageFocus: 'center',
+  videoUrl: '',                                // video URL for this slide
+  heading: '', headingItalic: '', subheading: '',
+  badgeText: '', ctaLabel: 'Shop Now', ctaUrl: '/shop',
+  ctaSecondaryLabel: '', ctaSecondaryUrl: '',
+}
 
 const DEFAULT_FORM = {
   imageUrl: '', imageFocus: 'center',
@@ -44,8 +51,12 @@ export default function BannersPage() {
   const [form, setForm] = useState<any>({ ...DEFAULT_FORM })
   const [uploading, setUploading] = useState(false)
   const [uploadingVideoIdx, setUploadingVideoIdx] = useState<number | null>(null)
+  const [uploadingSlideIdx, setUploadingSlideIdx] = useState<number | null>(null)
+  const [uploadingSlideVideoIdx, setUploadingSlideVideoIdx] = useState<number | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const videoFileRefs = useRef<(HTMLInputElement | null)[]>([])
+  const slideImageRefs = useRef<(HTMLInputElement | null)[]>([])
+  const slideVideoRefs = useRef<(HTMLInputElement | null)[]>([])
 
   useEffect(() => {
     supabase.from('banners').select('*').order('display_order')
@@ -105,10 +116,50 @@ export default function BannersPage() {
     return { ...p, videoUrls: urls }
   })
 
+  // Upload image for a specific slide
+  const uploadSlideImage = async (file: File, slideIdx: number) => {
+    setUploadingSlideIdx(slideIdx)
+    try {
+      const cloudName = await getCloudName(); if (!cloudName) { setUploadingSlideIdx(null); return }
+      const fd = new FormData()
+      fd.append('file', file); fd.append('upload_preset', 'skss_banners'); fd.append('folder', 'skss/banners')
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
+      const data = await res.json()
+      if (data.secure_url) {
+        setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === slideIdx ? { ...s, imageUrl: data.secure_url } : s) }))
+        toast.success('Slide image uploaded!')
+      } else toast.error('Upload failed')
+    } catch { toast.error('Upload error') }
+    setUploadingSlideIdx(null)
+  }
+
+  // Upload video for a specific slide
+  const uploadSlideVideo = async (file: File, slideIdx: number) => {
+    const allowed = ['video/mp4', 'video/webm', 'video/quicktime']
+    if (!allowed.includes(file.type)) { toast.error('Only MP4, WebM or MOV supported'); return }
+    if (file.size > 50 * 1024 * 1024) { toast.error('Video must be under 50MB'); return }
+    setUploadingSlideVideoIdx(slideIdx)
+    try {
+      const cloudName = await getCloudName(); if (!cloudName) { setUploadingSlideVideoIdx(null); return }
+      const fd = new FormData()
+      fd.append('file', file); fd.append('upload_preset', 'skss_banners'); fd.append('folder', 'skss/banners')
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/video/upload`, { method: 'POST', body: fd })
+      const data = await res.json()
+      if (data.secure_url) {
+        setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === slideIdx ? { ...s, videoUrl: data.secure_url } : s) }))
+        toast.success(`Slide ${slideIdx + 1} video uploaded!`)
+      } else toast.error(data.error?.message || 'Upload failed')
+    } catch { toast.error('Video upload error') }
+    setUploadingSlideVideoIdx(null)
+  }
+
+  const updateSlide = (idx: number, key: string, val: string) =>
+    setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, [key]: val } : s) }))
+
   const save = async () => {
     if (!form.imageUrl) { toast.error('Please upload a banner image (required as fallback for video)'); return }
     const validVideos = (form.videoUrls || []).filter((v: string) => v.trim())
-    const validSlides = (form.slides || []).filter((s: any) => s.imageUrl?.trim())
+    const validSlides = (form.slides || []).filter((s: any) => s.imageUrl?.trim() || s.videoUrl?.trim())
     const payload = {
       image_url: form.imageUrl, image_focus: form.imageFocus,
       video_url: validVideos[0] || null,
@@ -378,14 +429,15 @@ export default function BannersPage() {
               </div>
             </div>
 
-            {/* SLIDES — multiple images with individual CTAs */}
+            {/* SLIDES — multiple images/videos with individual CTAs */}
             <div className="border-t border-gray-100 pt-5 mb-5">
               <div className="flex items-center justify-between mb-1">
                 <div>
-                  <p className="text-sm font-semibold text-gray-700">Image Slides <span className="text-xs font-normal text-gray-400">(optional)</span></p>
-                  <p className="text-xs text-gray-400 mt-0.5">Add multiple images — each with its own heading and CTA. They auto-rotate every 5 seconds. Leave empty to use the single image above.</p>
+                  <p className="text-sm font-semibold text-gray-700">Slides <span className="text-xs font-normal text-gray-400">(optional)</span></p>
+                  <p className="text-xs text-gray-400 mt-0.5">Each slide can be an image or a video, with its own heading and CTA. Auto-rotates every 5 seconds. Leave empty to use the banner above.</p>
                 </div>
-                <button type="button" onClick={() => setForm((p: any) => ({ ...p, slides: [...(p.slides || []), { ...DEFAULT_SLIDE }] }))}
+                <button type="button"
+                  onClick={() => setForm((p: any) => ({ ...p, slides: [...(p.slides || []), { ...DEFAULT_SLIDE }] }))}
                   className="btn btn-secondary text-xs flex items-center gap-1 flex-shrink-0">
                   <Plus size={12} /> Add Slide
                 </button>
@@ -395,49 +447,124 @@ export default function BannersPage() {
                 <div className="space-y-4 mt-4">
                   {(form.slides || []).map((slide: any, idx: number) => (
                     <div key={idx} className="border rounded-xl p-4" style={{ borderColor: '#E5E7EB' }}>
+                      {/* Slide header */}
                       <div className="flex items-center justify-between mb-3">
                         <p className="text-xs font-semibold text-gray-600">Slide {idx + 1}</p>
-                        <button type="button" onClick={() => setForm((p: any) => ({ ...p, slides: (p.slides || []).filter((_: any, i: number) => i !== idx) }))}
+                        <button type="button"
+                          onClick={() => setForm((p: any) => ({ ...p, slides: (p.slides || []).filter((_: any, i: number) => i !== idx) }))}
                           className="p-1 text-red-400 hover:text-red-600"><X size={14} /></button>
                       </div>
 
-                      {/* Slide image upload */}
-                      <div className="mb-3">
-                        {slide.imageUrl ? (
-                          <div className="space-y-2">
-                            <div className="relative w-full rounded overflow-hidden border border-gray-200" style={{ height: 120 }}>
-                              <img src={slide.imageUrl} alt={`Slide ${idx+1}`} className="w-full h-full object-cover" />
-                            </div>
-                            <div className="flex gap-2">
-                              <input className="input text-xs flex-1" value={slide.imageFocus || 'center'}
-                                onChange={e => setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, imageFocus: e.target.value } : s) }))}
-                                placeholder="Object position: center, 50% 30%, etc" />
-                              <button type="button" onClick={() => setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, imageUrl: '' } : s) }))}
-                                className="btn btn-secondary text-xs"><X size={12} /></button>
-                            </div>
-                          </div>
-                        ) : (
-                          <label className="flex flex-col items-center justify-center h-20 border-2 border-dashed rounded-lg cursor-pointer hover:border-red-300 transition-colors"
-                            style={{ borderColor: '#E5E7EB' }}>
-                            <Upload size={16} className="text-gray-400 mb-1" />
-                            <p className="text-xs text-gray-400">Upload slide image</p>
-                            <input type="file" className="hidden" accept="image/*"
-                              onChange={async e => {
-                                const file = e.target.files?.[0]; if (!file) return
-                                const cloudName = await getCloudName(); if (!cloudName) return
-                                const fd = new FormData()
-                                fd.append('file', file); fd.append('upload_preset', 'skss_banners'); fd.append('folder', 'skss/banners')
-                                const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
-                                const data = await res.json()
-                                if (data.secure_url) setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, imageUrl: data.secure_url } : s) }))
-                              }} />
-                          </label>
-                        )}
+                      {/* Media type toggle */}
+                      <div className="flex gap-2 mb-3">
+                        {(['image', 'video'] as const).map(type => (
+                          <button key={type} type="button"
+                            onClick={() => updateSlide(idx, 'mediaType', type)}
+                            className="flex-1 py-2 text-xs font-medium rounded-lg border transition-all flex items-center justify-center gap-1.5"
+                            style={{
+                              borderColor: (slide.mediaType || 'image') === type ? 'var(--crimson)' : '#E5E7EB',
+                              background: (slide.mediaType || 'image') === type ? '#FEF2F2' : 'white',
+                              color: (slide.mediaType || 'image') === type ? 'var(--crimson)' : '#6B7280',
+                            }}>
+                            {type === 'image' ? <><Upload size={11} /> Image</> : <><Video size={11} /> Video</>}
+                          </button>
+                        ))}
                       </div>
+
+                      {/* Image media */}
+                      {(slide.mediaType || 'image') === 'image' && (
+                        <div className="mb-3">
+                          <input
+                            ref={el => { slideImageRefs.current[idx] = el }}
+                            type="file" className="hidden" accept="image/*"
+                            onChange={e => e.target.files?.[0] && uploadSlideImage(e.target.files[0], idx)}
+                          />
+                          {slide.imageUrl ? (
+                            <div className="space-y-2">
+                              <div className="relative w-full rounded overflow-hidden border border-gray-200" style={{ height: 120 }}>
+                                <img src={slide.imageUrl} alt={`Slide ${idx + 1}`} className="w-full h-full object-cover"
+                                  style={{ objectPosition: slide.imageFocus || 'center' }} />
+                              </div>
+                              <div className="flex gap-2">
+                                <input className="input text-xs flex-1" value={slide.imageFocus || 'center'}
+                                  onChange={e => updateSlide(idx, 'imageFocus', e.target.value)}
+                                  placeholder="Focus: center, 50% 30%, top, etc" />
+                                <button type="button" onClick={() => slideImageRefs.current[idx]?.click()}
+                                  disabled={uploadingSlideIdx === idx}
+                                  className="btn btn-secondary text-xs flex-shrink-0">
+                                  {uploadingSlideIdx === idx ? '...' : <><Upload size={11} /> Replace</>}
+                                </button>
+                                <button type="button" onClick={() => updateSlide(idx, 'imageUrl', '')}
+                                  className="btn btn-secondary text-xs text-red-500 flex-shrink-0"><X size={12} /></button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button type="button" onClick={() => slideImageRefs.current[idx]?.click()}
+                              disabled={uploadingSlideIdx === idx}
+                              className="w-full h-20 border-2 border-dashed border-gray-200 rounded-lg flex flex-col items-center justify-center gap-1.5 hover:border-red-300 transition-colors">
+                              {uploadingSlideIdx === idx
+                                ? <><div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" /><p className="text-xs text-gray-500">Uploading...</p></>
+                                : <><Upload size={16} className="text-gray-400" /><p className="text-xs text-gray-400">Upload slide image</p></>}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Video media */}
+                      {slide.mediaType === 'video' && (
+                        <div className="mb-3">
+                          <input
+                            ref={el => { slideVideoRefs.current[idx] = el }}
+                            type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                            className="hidden"
+                            onChange={e => e.target.files?.[0] && uploadSlideVideo(e.target.files[0], idx)}
+                          />
+                          {slide.videoUrl ? (
+                            <div className="space-y-2">
+                              <div className="relative rounded-lg overflow-hidden border border-gray-200 bg-black" style={{ height: 120 }}>
+                                <video src={slide.videoUrl} className="w-full h-full object-cover" muted loop playsInline autoPlay />
+                                <div className="absolute top-2 left-2">
+                                  <span className="text-xs bg-black/60 text-white px-2 py-0.5 rounded flex items-center gap-1">
+                                    <Video size={10} /> Slide {idx + 1} video
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex gap-2 flex-wrap">
+                                <button type="button" onClick={() => slideVideoRefs.current[idx]?.click()}
+                                  disabled={uploadingSlideVideoIdx === idx}
+                                  className="btn btn-secondary text-xs flex items-center gap-1">
+                                  <Upload size={11} /> {uploadingSlideVideoIdx === idx ? 'Uploading...' : 'Replace'}
+                                </button>
+                                <button type="button" onClick={() => updateSlide(idx, 'videoUrl', '')}
+                                  className="btn text-xs flex items-center gap-1 text-red-500 border border-red-200 hover:bg-red-50">
+                                  <X size={11} /> Remove
+                                </button>
+                              </div>
+                              <input className="input text-xs font-mono" value={slide.videoUrl}
+                                onChange={e => updateSlide(idx, 'videoUrl', e.target.value)}
+                                placeholder="Or paste Cloudinary video URL" />
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <button type="button" onClick={() => slideVideoRefs.current[idx]?.click()}
+                                disabled={uploadingSlideVideoIdx === idx}
+                                className="w-full h-20 border-2 border-dashed border-gray-200 rounded-lg flex flex-col items-center justify-center gap-1.5 hover:border-red-300 transition-colors">
+                                {uploadingSlideVideoIdx === idx
+                                  ? <><div className="w-5 h-5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" /><p className="text-xs text-gray-500">Uploading...</p></>
+                                  : <><Video size={18} className="text-gray-400" /><p className="text-xs text-gray-500">Click to upload video</p><p className="text-xs text-gray-400">MP4, WebM or MOV · Max 50MB</p></>}
+                              </button>
+                              <input className="input text-xs" value={slide.videoUrl || ''}
+                                onChange={e => updateSlide(idx, 'videoUrl', e.target.value)}
+                                placeholder="Or paste a Cloudinary video URL..." />
+                            </div>
+                          )}
+                          <p className="text-xs text-amber-600 mt-1.5">⚠️ Video slides loop automatically. Banner fallback image is shown on slow connections.</p>
+                        </div>
+                      )}
 
                       {/* Slide text + CTA */}
                       <div className="form-grid-2 gap-2">
-                        {[
+                        {([
                           ['Badge', 'badgeText', 'e.g. Wedding Collection'],
                           ['Heading', 'heading', 'e.g. Draped in'],
                           ['Heading Italic', 'headingItalic', 'e.g. Royal Elegance'],
@@ -446,11 +573,11 @@ export default function BannersPage() {
                           ['CTA URL', 'ctaUrl', '/shop'],
                           ['Secondary CTA Label', 'ctaSecondaryLabel', 'New Arrivals'],
                           ['Secondary CTA URL', 'ctaSecondaryUrl', '/shop?filter=new'],
-                        ].map(([label, key, placeholder]) => (
+                        ] as [string, string, string][]).map(([label, key, placeholder]) => (
                           <div key={key}>
                             <label className="text-xs text-gray-500 mb-1 block">{label}</label>
                             <input className="input" value={(slide as any)[key] || ''} placeholder={placeholder}
-                              onChange={e => setForm((p: any) => ({ ...p, slides: (p.slides || []).map((s: any, i: number) => i === idx ? { ...s, [key]: e.target.value } : s) }))} />
+                              onChange={e => updateSlide(idx, key, e.target.value)} />
                           </div>
                         ))}
                       </div>
