@@ -441,20 +441,29 @@ export default function ConfigPage() {
       if (groupId === 'resend') {
         const apiKey = config.setup_resend_api_key
         if (!apiKey) { setTestResults(p => ({ ...p, resend: 'fail' })); toast.error('Enter Resend API key first'); return }
-        const res = await fetch('https://api.resend.com/domains', {
-          headers: { Authorization: `Bearer ${apiKey}` },
+        const res = await fetch('/api/test-resend', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey }),
         })
-        setTestResults(p => ({ ...p, resend: res.ok ? 'ok' : 'fail' }))
-        toast[res.ok ? 'success' : 'error'](res.ok ? 'Resend connected ✓' : 'Resend API key invalid')
+        const data = await res.json()
+        setTestResults(p => ({ ...p, resend: data.ok ? 'ok' : 'fail' }))
+        toast[data.ok ? 'success' : 'error'](data.ok ? 'Resend connected ✓' : (data.error || 'Resend API key invalid'))
       }
 
       if (groupId === 'cloudinary') {
         const cloudName = config.cloudinary_cloud_name
+        const apiKey = config.cloudinary_api_key
+        const apiSecret = config.setup_cloudinary_api_secret
         if (!cloudName) { setTestResults(p => ({ ...p, cloudinary: 'fail' })); toast.error('Enter Cloud Name first'); return }
-        const res = await fetch(`https://res.cloudinary.com/${cloudName}/image/upload`)
-        // Cloudinary returns 400 (not 404) for valid cloud names — either way means reachable
-        setTestResults(p => ({ ...p, cloudinary: res.status !== 0 ? 'ok' : 'fail' }))
-        toast.success('Cloudinary cloud name reachable ✓')
+        const res = await fetch('/api/test-cloudinary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cloudName, apiKey, apiSecret }),
+        })
+        const data = await res.json()
+        setTestResults(p => ({ ...p, cloudinary: data.ok ? 'ok' : 'fail' }))
+        toast[data.ok ? 'success' : 'error'](data.ok ? 'Cloudinary connected ✓' : (data.error || 'Cloudinary cloud name not found'))
       }
 
       if (groupId === 'shiprocket') {
