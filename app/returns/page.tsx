@@ -42,7 +42,7 @@ export default function ReturnsPage() {
     setLoading(true)
     const { data, error } = await supabase
       .from('orders')
-      .select('id, order_number, total_amount, status, return_reason, created_at, updated_at, profiles(full_name, email, phone), order_items(product_name, colour, quantity)')
+      .select('id, order_number, total_amount, status, return_reason, created_at, updated_at, profiles(full_name, email, phone), order_items(product_id, product_name, colour, quantity)')
       .eq('status', TAB_STATUS[t])
       .order('updated_at', { ascending: false })
       .limit(50)
