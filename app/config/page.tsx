@@ -828,8 +828,8 @@ export default function ConfigPage() {
               <div className="mt-4 p-4 rounded-lg border" style={{ borderColor: '#E5E7EB', background: config.color_page_bg || '#FDFAF7' }}>
                 <p className="text-xs text-gray-500 mb-3 font-medium">Live Preview</p>
                 <div className="flex items-center gap-3 flex-wrap">
-                  <button className="px-4 py-2 text-xs text-white rounded" style={{ background: config.color_primary || '#8B1A2B' }}>Primary Button</button>
-                  <button className="px-4 py-2 text-xs text-white rounded" style={{ background: config.color_accent || '#C9A84C' }}>Accent Button</button>
+                  <button type="button" className="px-4 py-2 text-xs text-white rounded" style={{ background: config.color_primary || '#8B1A2B' }}>Primary Button</button>
+                  <button type="button" className="px-4 py-2 text-xs text-white rounded" style={{ background: config.color_accent || '#C9A84C' }}>Accent Button</button>
                   <span className="px-3 py-1 text-xs rounded" style={{ background: config.color_background || '#F5EDE3', color: config.color_primary || '#8B1A2B', border: `1px solid ${config.color_accent || '#C9A84C'}` }}>Badge</span>
                   <span className="text-sm font-semibold" style={{ color: config.color_primary || '#8B1A2B', fontFamily: `'${config.font_heading || 'serif'}', serif` }}>Heading Preview</span>
                   <span className="text-sm" style={{ color: '#5A4A3A', fontFamily: `'${config.font_body || 'sans-serif'}', sans-serif` }}>Body Preview</span>

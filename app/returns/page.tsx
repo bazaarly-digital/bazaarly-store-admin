@@ -26,6 +26,7 @@ export default function ReturnsPage() {
   const [returns, setReturns] = useState<any[]>([])
   const [counts, setCounts] = useState<Record<TabType, number>>({ pending: 0, approved: 0, rejected: 0 })
   const [loading, setLoading] = useState(true)
+  const [updating, setUpdating] = useState<string | null>(null)
   const { confirm, ConfirmModal } = useConfirm()
 
   const loadCounts = async () => {
@@ -64,6 +65,7 @@ export default function ReturnsPage() {
   }
 
   const update = async (id: string, newStatus: string, orderRef: string) => {
+    setUpdating(id)
     const isApprove = newStatus === 'return_approved'
     const ok = await confirm({
       title: isApprove ? 'Approve Return?' : 'Reject Return?',
@@ -118,6 +120,7 @@ export default function ReturnsPage() {
     // Remove from current tab list and refresh counts
     setReturns(prev => prev.filter(r => r.id !== id))
     loadCounts()
+    setUpdating(null)
   }
 
   const refresh = () => {
@@ -226,14 +229,16 @@ export default function ReturnsPage() {
                     <div className="flex gap-3 flex-wrap">
                       <button type="button"
                         onClick={() => update(r.id, 'return_approved', orderRef)}
-                        className="btn btn-primary flex items-center gap-2">
-                        <CheckCircle size={14} /> Approve Return
+                        disabled={updating === r.id}
+                        className="btn btn-primary flex items-center gap-2 disabled:opacity-50">
+                        {updating === r.id ? <><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> Approving...</> : <><CheckCircle size={14} /> Approve Return</>}
                       </button>
                       <button type="button"
                         onClick={() => update(r.id, 'return_rejected', orderRef)}
-                        className="btn flex items-center gap-2"
+                        disabled={updating === r.id}
+                        className="btn flex items-center gap-2 disabled:opacity-50"
                         style={{ background: '#DC2626', color: 'white' }}>
-                        <XCircle size={14} /> Reject Return
+                        {updating === r.id ? 'Processing...' : <><XCircle size={14} /> Reject Return</>}
                       </button>
                     </div>
                   )}

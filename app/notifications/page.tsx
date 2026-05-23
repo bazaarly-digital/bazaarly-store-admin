@@ -19,6 +19,8 @@ const COLORS: Record<string, string> = {
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<any[]>([])
   const [loading, setLoading]             = useState(true)
+  const [marking, setMarking]             = useState(false)
+  const [clearing, setClearing]           = useState(false)
   const markTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { confirm, ConfirmModal }         = useConfirm()
 
@@ -67,6 +69,7 @@ export default function NotificationsPage() {
   }
 
   const markAllRead = async () => {
+    setMarking(true)
     const unread = notifications.filter(n => !n.is_read)
     if (unread.length === 0) return
     const { error } = await supabase.from('admin_notifications')
@@ -77,6 +80,7 @@ export default function NotificationsPage() {
   }
 
   const clearAll = async () => {
+    setClearing(true)
     const ok = await confirm({
       title: 'Clear All Notifications?',
       message: 'All notifications will be permanently removed. This cannot be undone.',
@@ -111,13 +115,16 @@ export default function NotificationsPage() {
             </button>
             {unreadCount > 0 && (
               <button type="button" onClick={markAllRead}
-                className="btn btn-secondary flex items-center gap-2">
-                <CheckCheck size={13} /> Mark All Read
+                disabled={marking || loading}
+                className="btn btn-secondary flex items-center gap-2 disabled:opacity-50">
+                <CheckCheck size={13} /> {marking ? 'Marking...' : 'Mark All Read'}
               </button>
             )}
             {notifications.length > 0 && (
-              <button type="button" onClick={clearAll} className="btn btn-secondary text-xs">
-                Clear All
+              <button type="button" onClick={clearAll}
+                disabled={clearing || loading}
+                className="btn btn-secondary text-xs disabled:opacity-50">
+                {clearing ? 'Clearing...' : 'Clear All'}
               </button>
             )}
           </div>

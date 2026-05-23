@@ -59,7 +59,7 @@ const CategoryForm = ({ form, editId, uploading, fileRef, setForm, onSave, onRes
                 className="btn btn-secondary text-xs flex items-center gap-1">
                 <Upload size={12} /> {uploading ? 'Uploading...' : 'Change Image'}
               </button>
-              <button type="button" onClick={() => setForm(p => ({ ...p, imageUrl: '' }))}
+              <button type="button" onClick={() => setForm(p => ({ ...p, imageUrl: '' }))} disabled={saving || uploading}
                 className="btn text-xs flex items-center gap-1 text-red-500 hover:bg-red-50 border border-red-200">
                 <X size={12} /> Remove
               </button>

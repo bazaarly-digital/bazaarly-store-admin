@@ -22,6 +22,8 @@ type TabType = 'pending' | 'approved'
 export default function ReviewsPage() {
   const [reviews, setReviews]   = useState<any[]>([])
   const [loading, setLoading]   = useState(true)
+  const [approving, setApproving] = useState<string | null>(null)
+  const [deleting, setDeleting]   = useState<string | null>(null)
   const [tab, setTab]           = useState<TabType>('pending')
   const [counts, setCounts]     = useState<Record<TabType, number>>({ pending: 0, approved: 0 })
   const { confirm, ConfirmModal } = useConfirm()
@@ -73,8 +75,9 @@ export default function ReviewsPage() {
 
   const approve = async (id: string) => {
     const review = reviews.find(r => r.id === id)
+    setApproving(id)
     const { error } = await supabase.from('reviews').update({ is_approved: true }).eq('id', id)
-    if (error) { toast.error('Failed to approve: ' + error.message); return }
+    if (error) { toast.error('Failed to approve: ' + error.message); setApproving(null); return }
     setReviews(prev => prev.filter(r => r.id !== id))
     setCounts(prev => ({ ...prev, pending: Math.max(0, prev.pending - 1), approved: prev.approved + 1 }))
     // Sync product rating
@@ -83,6 +86,7 @@ export default function ReviewsPage() {
       if (prod?.id) syncProductRating(prod.id).catch(() => {})
     }
     toast.success('Review approved — now visible on storefront')
+    setApproving(null)
   }
 
   const del = async (id: string, productName: string) => {
@@ -190,16 +194,18 @@ export default function ReviewsPage() {
                   <div className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
                     {tab === 'pending' && (
                       <button type="button" onClick={() => approve(r.id)}
-                        className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white rounded"
+                        disabled={approving === r.id || deleting === r.id}
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white rounded disabled:opacity-50"
                         style={{ background: '#16A34A' }}>
-                        <Check size={13} /> Approve
+                        {approving === r.id ? <><span className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin" /> Approving...</> : <><Check size={13} /> Approve</>}
                       </button>
                     )}
                     <button type="button"
                       onClick={() => del(r.id, r.products?.name || 'Unknown')}
-                      className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white rounded"
+                      disabled={approving === r.id || deleting === r.id}
+                      className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white rounded disabled:opacity-50"
                       style={{ background: '#DC2626' }}>
-                      <X size={13} /> Delete
+                      {deleting === r.id ? <><span className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin" /> Deleting...</> : <><X size={13} /> Delete</>}
                     </button>
                   </div>
                 </div>
