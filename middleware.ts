@@ -118,7 +118,18 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  let user = null
+  try {
+    const { data } = await supabase.auth.getUser()
+    user = data.user
+  } catch {
+    // Supabase unavailable — fail closed (deny access, redirect to login)
+    const path = request.nextUrl.pathname
+    if (path !== '/login') {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+    return response
+  }
   const path = request.nextUrl.pathname
 
   // ── Login route ───────────────────────────────────────────────────────────

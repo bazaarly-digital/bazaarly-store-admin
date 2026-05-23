@@ -80,7 +80,8 @@ export default function BulkProductPage() {
     fd.append('folder', 'skss/products')
     const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
     const data = await res.json()
-    return data.secure_url || ''
+    if (!data.secure_url) throw new Error(data.error?.message || 'Upload failed')
+    return data.secure_url
   }
 
   const handleSingleImage = async (id: string, file: File) => {

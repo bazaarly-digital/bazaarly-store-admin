@@ -496,6 +496,7 @@ export default function ConfigPage() {
     try {
       const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
       const data = await res.json()
+      if (!data.secure_url) { toast.error(data.error?.message || 'Upload failed — check Cloudinary preset'); setUploading(false); return }
       setConfig(p => ({ ...p, logo_url: data.secure_url }))
       toast.success('Logo uploaded!')
     } catch { toast.error('Upload failed') }

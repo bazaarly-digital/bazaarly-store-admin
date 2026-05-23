@@ -68,11 +68,15 @@ export default function NewProductPage() {
       toast.error('Set Cloudinary Cloud Name in Config first')
       setUploading(false); return
     }
-    const fd = new FormData()
-    fd.append('file', file); fd.append('upload_preset', 'skss_products')
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
-    const data = await res.json()
-    setImages(prev => [...prev, { url: data.secure_url, publicId: data.public_id, isPrimary: prev.length === 0 }])
+    try {
+      const fd = new FormData()
+      fd.append('file', file); fd.append('upload_preset', 'skss_products')
+      const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: fd })
+      const data = await res.json()
+      if (!data.secure_url) { toast.error('Upload failed — check Cloudinary config'); setUploading(false); return }
+      setImages(prev => [...prev, { url: data.secure_url, publicId: data.public_id, isPrimary: prev.length === 0 }])
+      toast.success('Image uploaded!')
+    } catch { toast.error('Upload failed — check your connection') }
     setUploading(false)
   }
 
@@ -237,14 +241,15 @@ export default function NewProductPage() {
                 <h2 className="font-semibold text-gray-900">Colours & Stock</h2>
                 {/* Single piece toggle */}
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <div
+                  <button type="button"
                     onClick={() => setIsSinglePiece(p => !p)}
-                    className="relative w-10 h-5 rounded-full transition-colors cursor-pointer"
+                    role="switch" aria-checked={isSinglePiece}
+                    className="relative w-10 h-5 rounded-full transition-colors cursor-pointer border-0 p-0 flex-shrink-0"
                     style={{ background: isSinglePiece ? 'var(--crimson)' : '#D1D5DB' }}
                   >
                     <div className="absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all"
                       style={{ left: isSinglePiece ? '22px' : '2px' }} />
-                  </div>
+                  </button>
                   <span className="text-sm font-medium text-gray-700">Single piece (no colours)</span>
                 </label>
               </div>
