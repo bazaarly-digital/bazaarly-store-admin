@@ -2,7 +2,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
-import { Search, ChevronLeft, ChevronRight, RefreshCw, X, ShieldOff, ShieldCheck } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, RefreshCw, X, ShieldOff, ShieldCheck, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { adminWrite } from '@/lib/admin-write'
 import { useConfirm } from '@/components/ui/ConfirmModal'
@@ -17,6 +17,8 @@ export default function CustomersPage() {
   const [totalCount, setTotalCount] = useState(0)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { confirm, ConfirmModal }   = useConfirm()
+  const [deleting, setDeleting]     = useState<string | null>(null)
+  const [canDelete, setCanDelete]   = useState(false)
 
   const load = useCallback(async (p: number, q: string) => {
     setLoading(true)
@@ -49,7 +51,16 @@ export default function CustomersPage() {
     }
   }, [])
 
-  useEffect(() => { load(1, '') }, [load])
+  useEffect(() => {
+    load(1, '')
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return
+      supabase.from('profiles').select('role').eq('id', user.id).single()
+        .then(({ data }) => {
+          setCanDelete(['admin', 'superadmin'].includes(data?.role || ''))
+        })
+    })
+  }, [load])
 
   const handleSearch = (val: string) => {
     setSearch(val)
@@ -77,6 +88,33 @@ export default function CustomersPage() {
     if (!writeOk) { toast.error('Update failed: ' + writeErr); return }
     setCustomers(prev => prev.map(c => c.id === id ? { ...c, is_blocked: !blocked } : c))
     toast.success(blocked ? 'Customer unblocked' : 'Customer blocked')
+  }
+
+  const deleteCustomer = async (id: string, name: string) => {
+    const ok = await confirm({
+      title: 'Delete Customer Account',
+      message: `Permanently delete ${name || 'this customer'}? Their login will be removed and personal data erased. Orders will be anonymised and kept for records. This cannot be undone.`,
+      confirmLabel: 'Delete Customer',
+      danger: true,
+    })
+    if (!ok) return
+    setDeleting(id)
+    try {
+      const res = await fetch('/api/delete-customer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customerId: id }),
+      })
+      const data = await res.json()
+      if (!res.ok) { toast.error(data.error || 'Delete failed'); return }
+      setCustomers(prev => prev.filter(c => c.id !== id))
+      setTotalCount(prev => prev - 1)
+      toast.success(`${name || 'Customer'} deleted`)
+    } catch (e: any) {
+      toast.error('Delete failed: ' + e.message)
+    } finally {
+      setDeleting(null)
+    }
   }
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
@@ -123,7 +161,7 @@ export default function CustomersPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/50">
-                  {['Customer','Phone','Joined','Status','Action'].map(h => (
+                  {['Customer','Phone','Joined','Status','Actions'].map(h => (
                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-gray-500">{h}</th>
                   ))}
                 </tr>
@@ -155,17 +193,31 @@ export default function CustomersPage() {
                       </span>
                     </td>
                     <td className="px-5 py-3">
-                      <button type="button"
-                        onClick={() => toggleBlock(c.id, c.is_blocked, c.full_name)}
-                        className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded border transition-colors"
-                        style={{
-                          borderColor: c.is_blocked ? '#16A34A' : '#DC2626',
-                          color: c.is_blocked ? '#16A34A' : '#DC2626',
-                        }}>
-                        {c.is_blocked
-                          ? <><ShieldCheck size={12} /> Unblock</>
-                          : <><ShieldOff size={12} /> Block</>}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button type="button"
+                          onClick={() => toggleBlock(c.id, c.is_blocked, c.full_name)}
+                          className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded border transition-colors flex-shrink-0"
+                          style={{
+                            borderColor: c.is_blocked ? '#16A34A' : '#DC2626',
+                            color: c.is_blocked ? '#16A34A' : '#DC2626',
+                          }}>
+                          {c.is_blocked
+                            ? <><ShieldCheck size={12} /> Unblock</>
+                            : <><ShieldOff size={12} /> Block</>}
+                        </button>
+                        {canDelete && (
+                          <button type="button"
+                            onClick={() => deleteCustomer(c.id, c.full_name)}
+                            disabled={deleting === c.id}
+                            aria-label="Delete customer"
+                            className="p-1.5 rounded border border-red-200 text-red-400 hover:bg-red-50 hover:text-red-600 hover:border-red-400 transition-colors disabled:opacity-40 flex-shrink-0"
+                            title="Delete customer account">
+                            {deleting === c.id
+                              ? <div className="w-3 h-3 border border-red-400 border-t-transparent rounded-full animate-spin" />
+                              : <Trash2 size={13} />}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -205,12 +257,25 @@ export default function CustomersPage() {
                   <span className={`badge text-xs ${c.is_blocked ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                     {c.is_blocked ? 'Blocked' : 'Active'}
                   </span>
-                  <button type="button"
-                    onClick={() => toggleBlock(c.id, c.is_blocked, c.full_name)}
-                    className="text-xs font-medium"
-                    style={{ color: c.is_blocked ? '#16A34A' : '#DC2626' }}>
-                    {c.is_blocked ? 'Unblock' : 'Block'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button type="button"
+                      onClick={() => toggleBlock(c.id, c.is_blocked, c.full_name)}
+                      className="text-xs font-medium"
+                      style={{ color: c.is_blocked ? '#16A34A' : '#DC2626' }}>
+                      {c.is_blocked ? 'Unblock' : 'Block'}
+                    </button>
+                    {canDelete && (
+                      <button type="button"
+                        onClick={() => deleteCustomer(c.id, c.full_name)}
+                        disabled={deleting === c.id}
+                        aria-label="Delete customer"
+                        className="p-1 rounded border border-red-200 text-red-400 hover:text-red-600 disabled:opacity-40">
+                        {deleting === c.id
+                          ? <div className="w-3 h-3 border border-red-400 border-t-transparent rounded-full animate-spin" />
+                          : <Trash2 size={12} />}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
