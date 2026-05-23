@@ -131,7 +131,7 @@ export default function ProductsPage() {
             <div className="relative flex-1">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input ref={searchInputRef} className="input pl-9 pr-8" style={{ height: 36 }}
-                placeholder="Search by product name..."
+                aria-label="Search products" placeholder="Search by product name..."
                 value={search}
                 onChange={e => handleSearch(e.target.value)} />
               {search && (

@@ -14,6 +14,9 @@ export async function POST(request: Request) {
 
   const { cloudName, apiKey, apiSecret } = await request.json()
   if (!cloudName) return NextResponse.json({ ok: false, error: 'Missing cloud name' })
+  // Sanitize cloudName to prevent SSRF — only alphanumeric, hyphens, underscores
+  if (!/^[a-zA-Z0-9_-]+$/.test(cloudName))
+    return NextResponse.json({ ok: false, error: 'Invalid cloud name format' })
 
   try {
     // Ping Cloudinary ping endpoint — requires cloud name only, confirms it exists

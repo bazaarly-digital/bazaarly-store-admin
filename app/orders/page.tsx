@@ -139,7 +139,7 @@ export default function OrdersPage() {
               <input
                 className="input pl-9 pr-8"
                 style={{ height: 36 }}
-                placeholder="Search order #, name, email, phone..."
+                aria-label="Search orders" placeholder="Search order #, name, email, phone..."
                 value={search}
                 onChange={e => handleSearchChange(e.target.value)}
               />

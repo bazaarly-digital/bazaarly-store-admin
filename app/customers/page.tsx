@@ -102,7 +102,7 @@ export default function CustomersPage() {
             <div className="relative flex-1">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input className="input pl-9 pr-8" style={{ height: 36 }}
-                placeholder="Search by name, email or phone..."
+                aria-label="Search customers" placeholder="Search by name, email or phone..."
                 value={search} onChange={e => handleSearch(e.target.value)} />
               {search && (
                 <button type="button" onClick={clearSearch}

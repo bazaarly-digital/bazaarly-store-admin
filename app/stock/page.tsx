@@ -243,7 +243,7 @@ export default function StockPage() {
             <div className="flex gap-3 mb-4">
               <div className="relative flex-1">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input className="input pl-9 pr-8" placeholder="Search by product, category or fabric..."
+                <input className="input pl-9 pr-8" aria-label="Search products" placeholder="Search by product, category or fabric..."
                   value={search} onChange={e => setSearch(e.target.value)} />
                 {search && (
                   <button type="button" onClick={() => setSearch('')}

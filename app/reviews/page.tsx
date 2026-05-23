@@ -178,7 +178,7 @@ export default function ReviewsPage() {
                         {r.profiles?.full_name || 'Anonymous'}
                       </p>
                       {r.profiles?.email && (
-                        <p className="text-xs text-gray-400 hidden sm:block">{r.profiles.email}</p>
+                        <p className="text-xs text-gray-400 hidden sm:block">{r.profiles?.email}</p>
                       )}
                     </div>
                     <StarRating rating={r.rating} />

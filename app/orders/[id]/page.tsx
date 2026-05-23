@@ -143,7 +143,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           await fetch('/api/whatsapp', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ orderId: params.id, phone: order.profiles.phone, orderNumber: order.order_number || order.id.slice(0,8).toUpperCase(), trackingId, courierName })
+            body: JSON.stringify({ orderId: params.id, phone: order.profiles?.phone, orderNumber: order.order_number || order.id.slice(0,8).toUpperCase(), trackingId, courierName })
           })
           setWaNotified(true)
           toast.success('WhatsApp notification sent!')
