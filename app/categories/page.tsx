@@ -101,6 +101,7 @@ export default function CategoriesPage() {
   const [form, setForm] = useState<CatForm>({ ...BLANK })
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const { confirm, ConfirmModal } = useConfirm()
 
@@ -180,9 +181,11 @@ export default function CategoriesPage() {
       confirmLabel: 'Delete', danger: true,
     })
     if (!ok) return
+    setDeleting(id)
     const { ok: delOk, error: delErr } = await adminWrite('categories', 'delete', undefined, { id })
-    if (!delOk) { toast.error('Delete failed: ' + delErr); return }
+    if (!delOk) { toast.error('Delete failed: ' + delErr); setDeleting(null); return }
     setCategories(prev => prev.filter(c => c.id !== id))
+    setDeleting(null)
     toast.success('Category deleted')
   }
 
@@ -246,7 +249,8 @@ export default function CategoriesPage() {
                   <Edit size={14} style={{ color: 'var(--crimson)' }} />
                 </button>
                 <button type="button" onClick={() => del(c.id, c.name)}
-                  className="p-1.5 hover:bg-red-50 rounded" title="Delete">
+                  disabled={deleting === c.id}
+                  className="p-1.5 hover:bg-red-50 rounded disabled:opacity-40" title="Delete">
                   <Trash2 size={14} className="text-red-400" />
                 </button>
               </div>

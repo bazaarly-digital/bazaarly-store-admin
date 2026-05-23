@@ -140,12 +140,14 @@ export default function NewProductPage() {
       }
 
       // Use server API — service role key bypasses RLS that blocks browser client inserts
-      const { data: { session } } = await supabase.auth.getSession()
+      const { data: refreshed } = await supabase.auth.refreshSession()
+      const session = refreshed.session
+      if (!session) { toast.error('Session expired — please log in again'); setLoading(false); return }
       const res = await fetch('/api/create-product', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.access_token || ''}`,
+          'Authorization': `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ productData, images: imagesData, variants: variantsData }),
       })

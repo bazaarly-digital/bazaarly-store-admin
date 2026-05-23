@@ -54,46 +54,27 @@ export default function ResetPage() {
     if (confirmText !== 'RESET') { toast.error('Type RESET to confirm'); return }
     if (!isSuperAdmin) { toast.error('Access denied'); return }
     setLoading(true)
-    const completed: string[] = []
-    const failed:    string[] = []
-
-    // Run each selected operation independently — one failing doesn't block others
-    if (selected.includes('variants_stock')) {
-      const { error } = await supabase.from('product_variants').update({ stock: 0 }).gte('stock', 0)
-      if (error) failed.push('Variant stock reset: ' + error.message)
-      else completed.push('All variant stock reset to 0')
-    }
-
-    if (selected.includes('carts')) {
-      const { error } = await supabase.from('carts').delete().gte('quantity', 0)
-      if (error) failed.push('Cart clear: ' + error.message)
-      else completed.push('All customer carts cleared')
-    }
-
-    if (selected.includes('test_orders')) {
-      // Delete order_items first (foreign key), then orders
-      const { error: itemsErr } = await supabase.from('order_items').delete().gte('quantity', 0)
-      if (itemsErr) { failed.push('Order items delete: ' + itemsErr.message) }
-      else {
-        const { error: ordersErr } = await supabase.from('orders')
-          .delete().gte('created_at', '2000-01-01')
-        if (ordersErr) failed.push('Orders delete: ' + ordersErr.message)
-        else completed.push('All test orders deleted')
+    try {
+      const res = await fetch('/api/reset-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operations: selected }),
+      })
+      const { completed, failed } = await res.json()
+      setDone(completed || [])
+      setErrors(failed || [])
+      if ((completed || []).length > 0 && (failed || []).length === 0) {
+        toast.success(`${completed.length} operation${completed.length > 1 ? 's' : ''} completed`)
+      } else if ((failed || []).length > 0) {
+        toast.error(`${failed.length} operation${failed.length > 1 ? 's' : ''} failed — see details below`)
       }
+    } catch (e: any) {
+      toast.error('Reset failed: ' + e.message)
     }
-
-    setDone(completed)
-    setErrors(failed)
     setSelected([])
     setConfirming(false)
     setConfirmText('')
     setLoading(false)
-
-    if (completed.length > 0 && failed.length === 0) {
-      toast.success(`${completed.length} operation${completed.length > 1 ? 's' : ''} completed`)
-    } else if (failed.length > 0) {
-      toast.error(`${failed.length} operation${failed.length > 1 ? 's' : ''} failed — see details below`)
-    }
   }
 
   if (checking) return (
