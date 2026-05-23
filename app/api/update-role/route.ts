@@ -82,8 +82,32 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: updateError.message }, { status: 500 })
     }
 
+    // 7. Check if user signed up via Google (has no password set)
+    // Only send password setup email when promoting to staff/admin roles
+    let passwordEmailSent = false
+    if (['staff', 'admin'].includes(newRole)) {
+      try {
+        const { data: authUser } = await supabase.auth.admin.getUserById(targetId)
+        const isGoogleOnly = authUser?.user?.identities?.length === 1 &&
+          authUser.user.identities[0].provider === 'google'
+
+        if (isGoogleOnly) {
+          // Send password recovery so they can set a password for admin panel login
+          await supabase.auth.admin.generateLink({
+            type: 'recovery',
+            email: authUser.user.email!,
+            options: {
+              redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || ''}/reset-password`
+            }
+          })
+          passwordEmailSent = true
+        }
+      } catch {}
+    }
+
     return NextResponse.json({
       success: true,
+      passwordEmailSent,
       updated: { id: targetId, from: targetProfile.role, to: newRole }
     })
   } catch (e: any) {

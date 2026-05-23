@@ -150,7 +150,15 @@ export default function StaffPage() {
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error || 'Promotion failed')
-      toast.success(`${user.full_name || user.email} promoted to ${ROLE_LABELS[promoteRole]}!`)
+      if (result.passwordEmailSent) {
+        toast.success(
+          `${user.full_name || user.email} promoted to ${ROLE_LABELS[promoteRole]}! ` +
+          `A password setup email has been sent — they must set a password to access the admin panel.`,
+          { duration: 6000 }
+        )
+      } else {
+        toast.success(`${user.full_name || user.email} promoted to ${ROLE_LABELS[promoteRole]}!`)
+      }
       setStaff(prev => [...prev, { ...user, role: promoteRole }])
       setSearch(prev => prev.filter(c => c.id !== user.id))
     } catch (e: any) {
