@@ -7,6 +7,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Plus, Search, Edit, Trash2, Eye, EyeOff, ChevronLeft, ChevronRight, X, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 
 const PAGE_SIZE = 20
 
@@ -78,23 +79,23 @@ export default function ProductsPage() {
   const goPage = (p: number) => { setPage(p); load(p, search) }
 
   const toggleActive = async (id: string, current: boolean) => {
-    const { error } = await supabase.from('products').update({ is_active: !current }).eq('id', id)
-    if (error) { toast.error('Update failed: ' + error.message); return }
+    const toggleResult = await adminWrite('products', 'update', { is_active: !current }, { id })
+    if (!toggleResult.ok) { toast.error('Update failed: ' + toggleResult.error); return }
     setProducts(prev => prev.map(p => p.id === id ? { ...p, is_active: !current } : p))
     toast.success(current ? 'Product hidden' : 'Product published')
   }
 
   const deleteProduct = async (id: string, name: string) => {
     if (!canDelete) { toast.error('Only admins can delete products'); return }
-    const ok = await confirm({
+    const confirmed = await confirm({
       title: 'Delete Product',
       message: `Permanently delete "${name}"? This removes the product, all images and variants. Cannot be undone.`,
       confirmLabel: 'Delete',
       danger: true,
     })
-    if (!ok) return
-    const { error } = await supabase.from('products').delete().eq('id', id)
-    if (error) { toast.error('Delete failed: ' + error.message); return }
+    if (!confirmed) return
+    const delResult = await adminWrite('products', 'delete', undefined, { id })
+    if (!delResult.ok) { toast.error('Delete failed: ' + delResult.error); return }
     setProducts(prev => prev.filter(p => p.id !== id))
     setTotal(prev => prev - 1)
     toast.success('Product deleted')

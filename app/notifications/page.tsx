@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { Bell, Package, ShoppingBag, RotateCcw, Star, Users, RefreshCw, CheckCheck } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 
 const ICONS: Record<string, any> = {
   new_order: ShoppingBag, low_stock: Package,
@@ -41,7 +42,7 @@ export default function NotificationsPage() {
     markTimerRef.current = setTimeout(async () => {
       const unreadIds = (data || []).filter((n: any) => !n.is_read).map((n: any) => n.id)
       if (unreadIds.length === 0) return
-      await supabase.from('admin_notifications').update({ is_read: true }).in('id', unreadIds)
+      await Promise.all(unreadIds.map((id: string) => adminWrite('admin_notifications', 'update', { is_read: true }, { id })))
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
     }, 3000)
   }
@@ -63,8 +64,8 @@ export default function NotificationsPage() {
   }, [])
 
   const markRead = async (id: string) => {
-    const { error } = await supabase.from('admin_notifications').update({ is_read: true }).eq('id', id)
-    if (error) { toast.error('Failed to mark as read'); return }
+    const { ok } = await adminWrite('admin_notifications', 'update', { is_read: true }, { id })
+    if (!ok) { toast.error('Failed to mark as read'); return }
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n))
   }
 
@@ -72,9 +73,8 @@ export default function NotificationsPage() {
     setMarking(true)
     const unread = notifications.filter(n => !n.is_read)
     if (unread.length === 0) return
-    const { error } = await supabase.from('admin_notifications')
-      .update({ is_read: true }).eq('is_read', false)
-    if (error) { toast.error('Failed to mark all as read'); return }
+    // Mark each unread notification individually
+    await Promise.all(unread.map(n => adminWrite('admin_notifications', 'update', { is_read: true }, { id: n.id })))
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
     toast.success('All marked as read')
   }
@@ -90,8 +90,9 @@ export default function NotificationsPage() {
     if (!ok) return
     // Delete without the fake UUID hack
     // Delete all notifications up to this point in time
-    const { error } = await supabase.from('admin_notifications').delete().lte('created_at', new Date().toISOString())
-    if (error) { toast.error('Failed to clear: ' + error.message); return }
+    // Server route handles bulk delete
+    const res = await fetch('/api/clear-notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+    if (!res.ok) { toast.error('Failed to clear notifications'); return }
     setNotifications([])
     toast.success('All notifications cleared')
   }

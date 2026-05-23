@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Upload, X, Star } from 'lucide-react'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 
 // Outside component — prevents focus loss on every keystroke
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -106,11 +107,11 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
       const data = await res.json()
       if (data.secure_url) {
         const isPrimary = images.length === 0
-        const { data: newImg } = await supabase.from('product_images').insert({
+        const { data: imgArr } = await adminWrite('product_images', 'insert', {
           product_id: params.id, url: data.secure_url, public_id: data.public_id,
           is_primary: isPrimary, order_index: images.length, alt_text: form?.name || '',
-        }).select().single()
-        if (newImg) setImages(prev => [...prev, newImg])
+        })
+        if (imgArr?.[0]) setImages(prev => [...prev, imgArr[0]])
         toast.success('Image uploaded!')
       } else toast.error('Upload failed')
     } catch { toast.error('Upload error') }
@@ -120,8 +121,8 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
   const setPrimary = async (imgId: string) => {
     // Fix — run both updates in parallel and check for errors
     const [r1, r2] = await Promise.all([
-      supabase.from('product_images').update({ is_primary: false }).eq('product_id', params.id),
-      supabase.from('product_images').update({ is_primary: true }).eq('id', imgId),
+      adminWrite('product_images', 'update', { is_primary: false }, { product_id: params.id }),
+      adminWrite('product_images', 'update', { is_primary: true }, { id: imgId }),
     ])
     if (r1.error || r2.error) {
       toast.error('Failed to update primary image')
@@ -132,13 +133,13 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
   }
 
   const deleteImage = async (imgId: string) => {
-    await supabase.from('product_images').delete().eq('id', imgId)
+    await adminWrite('product_images', 'delete', undefined, { id: imgId })
     const remaining = images.filter(i => i.id !== imgId)
     setImages(remaining)
     if (remaining.length > 0) {
       const wasPrimary = images.find(i => i.id === imgId)?.is_primary
       if (wasPrimary) {
-        await supabase.from('product_images').update({ is_primary: true }).eq('id', remaining[0].id)
+        await adminWrite('product_images', 'update', { is_primary: true }, { id: remaining[0].id })
         setImages(remaining.map((i, idx) => ({ ...i, is_primary: idx === 0 })))
       }
     }
@@ -169,9 +170,9 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
       }
     }
 
-    const { error } = await supabase.from('products').update({
+    const { ok: saveOk, error: saveErr } = await adminWrite('products', 'update', {
       name: form.name,
-      slug: newSlug,           // ← slug kept in sync with name
+      slug: newSlug,
       description: form.description,
       fabric: form.fabric,
       weave_type: form.weave_type,
@@ -186,10 +187,10 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
       care_instructions: form.care_instructions,
       video_url: videoUrl || null,
       updated_at: new Date().toISOString(),
-    }).eq('id', params.id)
+    }, { id: params.id })
 
-    if (error) {
-      toast.error('Save failed: ' + error.message)
+    if (!saveOk) {
+      toast.error('Save failed: ' + saveErr)
       setSaving(false)
       return
     }
@@ -199,12 +200,14 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
 
     for (const v of variants) {
       if (v.id) {
-        await supabase.from('product_variants')
-          .update({ colour: v.colour, colour_hex: v.colour_hex, stock: Number(v.stock), image_url: v.image_url || null })
-          .eq('id', v.id)
+        await adminWrite('product_variants', 'update',
+          { colour: v.colour, colour_hex: v.colour_hex, stock: Number(v.stock), image_url: v.image_url || null },
+          { id: v.id }
+        )
       } else if (!v.id) {
-        await supabase.from('product_variants')
-          .insert({ product_id: params.id, colour: v.colour, colour_hex: v.colour_hex, stock: Number(v.stock), image_url: v.image_url || null })
+        await adminWrite('product_variants', 'insert',
+          { product_id: params.id, colour: v.colour, colour_hex: v.colour_hex, stock: Number(v.stock), image_url: v.image_url || null }
+        )
       }
     }
 

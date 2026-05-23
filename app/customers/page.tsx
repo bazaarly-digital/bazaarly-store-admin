@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { Search, ChevronLeft, ChevronRight, RefreshCw, X, ShieldOff, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 import { useConfirm } from '@/components/ui/ConfirmModal'
 
 const PAGE_SIZE = 25
@@ -72,9 +73,8 @@ export default function CustomersPage() {
     })
     if (!ok) return
 
-    const { error } = await supabase.from('profiles')
-      .update({ is_blocked: !blocked }).eq('id', id)
-    if (error) { toast.error('Update failed: ' + error.message); return }
+    const { ok: writeOk, error: writeErr } = await adminWrite('profiles', 'update', { is_blocked: !blocked }, { id })
+    if (!writeOk) { toast.error('Update failed: ' + writeErr); return }
     setCustomers(prev => prev.map(c => c.id === id ? { ...c, is_blocked: !blocked } : c))
     toast.success(blocked ? 'Customer unblocked' : 'Customer blocked')
   }

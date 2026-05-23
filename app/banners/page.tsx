@@ -8,6 +8,7 @@ import {
   Check, Layers,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 import { useConfirm } from '@/components/ui/ConfirmModal'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -878,34 +879,31 @@ export default function BannersPage() {
     const payload = buildPayload(state, order)
 
     if (state.id) {
-      const { data, error } = await supabase.from('banners').update(payload).eq('id', state.id).select().single()
-      if (error) throw new Error(error.message)
-      const saved = data as BannerRow
-      if ('slides' in saved && saved.slides === null && payload.slides) {
-        toast('⚠️ Run add-banner-slides.sql in Supabase to enable multi-slide banners', { duration: 8000, icon: '⚠️' })
-      }
+      const { ok, data, error } = await adminWrite('banners', 'update', payload, { id: state.id })
+      if (!ok) throw new Error(error)
+      const saved = (data?.[0] || { ...payload, id: state.id }) as BannerRow
       setBanners(prev => prev.map(b => b.id === state.id ? saved : b))
       toast.success('Banner saved!')
     } else {
-      const { data, error } = await supabase.from('banners').insert(payload).select().single()
-      if (error) throw new Error(error.message)
-      setBanners(prev => [...prev, data as BannerRow])
+      const { ok, data, error } = await adminWrite('banners', 'insert', payload)
+      if (!ok) throw new Error(error)
+      setBanners(prev => [...prev, (data?.[0] || payload) as BannerRow])
       toast.success('Banner created!')
     }
     setEditingBanner(null)
   }
 
   const toggleActive = async (id: string, current: boolean) => {
-    const { error } = await supabase.from('banners').update({ is_active: !current }).eq('id', id)
-    if (error) { toast.error('Failed to update: ' + error.message); return }
+    const { ok, error } = await adminWrite('banners', 'update', { is_active: !current }, { id })
+    if (!ok) { toast.error('Failed to update: ' + error); return }
     setBanners(prev => prev.map(b => b.id === id ? { ...b, is_active: !current } : b))
   }
 
   const deleteBanner = async (id: string) => {
     const ok = await confirm({ title: 'Delete Banner?', message: 'This cannot be undone.', confirmLabel: 'Delete', danger: true })
     if (!ok) return
-    const { error } = await supabase.from('banners').delete().eq('id', id)
-    if (error) { toast.error('Delete failed: ' + error.message); return }
+    const { ok: delOk, error: delErr } = await adminWrite('banners', 'delete', undefined, { id })
+    if (!delOk) { toast.error('Delete failed: ' + delErr); return }
     setBanners(prev => prev.filter(b => b.id !== id))
     toast.success('Banner deleted')
   }
@@ -916,8 +914,8 @@ export default function BannersPage() {
     if (swapIdx < 0 || swapIdx >= banners.length) return
     const a = banners[idx], b2 = banners[swapIdx]
     const [r1, r2] = await Promise.all([
-      supabase.from('banners').update({ display_order: b2.display_order }).eq('id', a.id),
-      supabase.from('banners').update({ display_order: a.display_order }).eq('id', b2.id),
+      adminWrite('banners', 'update', { display_order: b2.display_order }, { id: a.id }),
+      adminWrite('banners', 'update', { display_order: a.display_order }, { id: b2.id }),
     ])
     if (r1.error || r2.error) { toast.error('Reorder failed'); return }
     const updated = [...banners]

@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { Plus, Edit, Trash2, Upload, X, GripVertical, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 import Image from 'next/image'
 import { useConfirm } from '@/components/ui/ConfirmModal'
 
@@ -147,19 +148,15 @@ export default function CategoriesPage() {
     setSaving(true)
     try {
       if (editId) {
-        const { data, error } = await supabase.from('categories')
-          .update({ name: form.name.trim(), slug, description: form.description, is_active: form.isActive, image_url: form.imageUrl || null })
-          .eq('id', editId).select().single()
-        if (error) throw new Error(error.message)
-        setCategories(prev => prev.map(c => c.id === editId ? data : c))
+        const { ok, data, error } = await adminWrite('categories', 'update', { name: form.name.trim(), slug, description: form.description, is_active: form.isActive, image_url: form.imageUrl || null }, { id: editId })
+        if (!ok) throw new Error(error)
+        setCategories(prev => prev.map(cat => cat.id === editId ? (data?.[0] || { ...cat, ...{ name: form.name.trim(), slug, description: form.description, is_active: form.isActive, image_url: form.imageUrl || null } }) : cat))
         toast.success('Category updated')
       } else {
         const maxOrder = categories.length > 0 ? Math.max(...categories.map(c => c.display_order || 0)) : 0
-        const { data, error } = await supabase.from('categories')
-          .insert({ name: form.name.trim(), slug, description: form.description, is_active: form.isActive, image_url: form.imageUrl || null, display_order: maxOrder + 1 })
-          .select().single()
-        if (error) throw new Error(error.message)
-        setCategories(prev => [...prev, data])
+        const { ok, data, error } = await adminWrite('categories', 'insert', { name: form.name.trim(), slug, description: form.description, is_active: form.isActive, image_url: form.imageUrl || null, display_order: maxOrder + 1 })
+        if (!ok) throw new Error(error)
+        setCategories(prev => [...prev, data?.[0] || { name: form.name.trim(), slug, description: form.description, is_active: form.isActive, image_url: form.imageUrl || null, display_order: maxOrder + 1 }])
         toast.success('Category created!')
       }
       reset()
@@ -183,8 +180,8 @@ export default function CategoriesPage() {
       confirmLabel: 'Delete', danger: true,
     })
     if (!ok) return
-    const { error } = await supabase.from('categories').delete().eq('id', id)
-    if (error) { toast.error('Delete failed: ' + error.message); return }
+    const { ok: delOk, error: delErr } = await adminWrite('categories', 'delete', undefined, { id })
+    if (!delOk) { toast.error('Delete failed: ' + delErr); return }
     setCategories(prev => prev.filter(c => c.id !== id))
     toast.success('Category deleted')
   }

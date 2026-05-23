@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { Plus, Trash2, Tag, Lock, Edit, RefreshCw, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 import { useConfirm } from '@/components/ui/ConfirmModal'
 
 const EMPTY_FORM = {
@@ -135,16 +136,14 @@ export default function CouponsPage() {
 
     try {
       if (editId) {
-        const { data, error } = await supabase.from('coupons')
-          .update(payload).eq('id', editId).select().single()
-        if (error) throw new Error(error.message)
-        setCoupons(prev => prev.map(c => c.id === editId ? data : c))
+        const { ok, data, error } = await adminWrite('coupons', 'update', payload, { id: editId })
+        if (!ok) throw new Error(error)
+        setCoupons(prev => prev.map(c => c.id === editId ? (data?.[0] || { ...c, ...payload }) : c))
         toast.success('Coupon updated!')
       } else {
-        const { data, error } = await supabase.from('coupons')
-          .insert(payload).select().single()
-        if (error) throw new Error(error.message)
-        setCoupons(prev => [data, ...prev])
+        const { ok, data, error } = await adminWrite('coupons', 'insert', payload)
+        if (!ok) throw new Error(error)
+        setCoupons(prev => [data?.[0] || payload, ...prev])
         toast.success('Coupon created!')
       }
       resetForm()
@@ -154,8 +153,8 @@ export default function CouponsPage() {
 
   const toggle = async (id: string, active: boolean) => {
     if (!canManage) { toast.error('You do not have permission to manage coupons'); return }
-    const { error } = await supabase.from('coupons').update({ is_active: !active }).eq('id', id)
-    if (error) { toast.error('Update failed: ' + error.message); return }
+    const { ok, error } = await adminWrite('coupons', 'update', { is_active: !active }, { id })
+    if (!ok) { toast.error('Update failed: ' + error); return }
     setCoupons(prev => prev.map(c => c.id === id ? { ...c, is_active: !active } : c))
     toast.success(active ? 'Coupon deactivated' : 'Coupon activated')
   }
@@ -169,8 +168,8 @@ export default function CouponsPage() {
       danger: true,
     })
     if (!ok) return
-    const { error } = await supabase.from('coupons').delete().eq('id', id)
-    if (error) { toast.error('Delete failed: ' + error.message); return }
+    const { ok: delOk, error: delErr } = await adminWrite('coupons', 'delete', undefined, { id })
+    if (!delOk) { toast.error('Delete failed: ' + delErr); return }
     setCoupons(prev => prev.filter(c => c.id !== id))
     toast.success('Coupon deleted')
   }
