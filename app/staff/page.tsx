@@ -40,8 +40,13 @@ export default function StaffPage() {
   const { confirm, ConfirmModal }     = useConfirm()
 
   const getToken = async () => {
-    const { data: { session } } = await supabase.auth.getSession()
-    return session?.access_token || ''
+    const { data: { session }, error } = await supabase.auth.getSession()
+    if (error || !session) {
+      // Refresh the session if stale
+      const { data: refreshed } = await supabase.auth.refreshSession()
+      return refreshed.session?.access_token || ''
+    }
+    return session.access_token
   }
 
   const loadStaff = useCallback(async () => {
@@ -119,7 +124,7 @@ export default function StaffPage() {
         .select('id, full_name, email, phone, role, created_at')
         .or(`full_name.ilike.%${searchQuery}%,email.ilike.%${searchQuery}%`)
         // Correct Supabase syntax for NOT IN
-        .not('role', 'in', '(staff,admin,superadmin,manager)')
+        .not('role', 'in', '("staff","admin","superadmin","manager")')
         .limit(10)
       if (error) throw new Error(error.message)
       if (!data || data.length === 0) {
@@ -179,7 +184,7 @@ export default function StaffPage() {
             </button>
             {isSuperAdmin && (
               <button type="button"
-                onClick={() => { setShowPromote(!showPromote); closePromote() }}
+                onClick={() => { if (showPromote) { closePromote() } else { setShowPromote(true) } }}
                 className="btn btn-primary flex items-center gap-2">
                 <UserPlus size={15} /> Promote User
               </button>
