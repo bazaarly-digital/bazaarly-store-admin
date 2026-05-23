@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { Star, Check, X, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { adminWrite } from '@/lib/admin-write'
 import { useConfirm } from '@/components/ui/ConfirmModal'
 
 // Defined outside component — no re-creation on parent renders
@@ -70,14 +71,14 @@ export default function ReviewsPage() {
     if (!data) return
     const count = data.length
     const avg = count > 0 ? Math.round((data.reduce((s: number, r: any) => s + r.rating, 0) / count) * 10) / 10 : 0
-    await supabase.from('products').update({ average_rating: avg, review_count: count }).eq('id', productId)
+    await adminWrite('products', 'update', { average_rating: avg, review_count: count }, { id: productId })
   }
 
   const approve = async (id: string) => {
     const review = reviews.find(r => r.id === id)
     setApproving(id)
-    const { error } = await supabase.from('reviews').update({ is_approved: true }).eq('id', id)
-    if (error) { toast.error('Failed to approve: ' + error.message); setApproving(null); return }
+    const { ok: approveOk, error: approveErr } = await adminWrite('reviews', 'update', { is_approved: true }, { id })
+    if (!approveOk) { toast.error('Failed to approve: ' + approveErr); setApproving(null); return }
     setReviews(prev => prev.filter(r => r.id !== id))
     setCounts(prev => ({ ...prev, pending: Math.max(0, prev.pending - 1), approved: prev.approved + 1 }))
     // Sync product rating
@@ -98,8 +99,8 @@ export default function ReviewsPage() {
       danger: true,
     })
     if (!ok) return
-    const { error } = await supabase.from('reviews').delete().eq('id', id)
-    if (error) { toast.error('Failed to delete: ' + error.message); return }
+    const { ok: delOk, error: delErr } = await adminWrite('reviews', 'delete', undefined, { id })
+    if (!delOk) { toast.error('Failed to delete: ' + delErr); return }
     setReviews(prev => prev.filter(r => r.id !== id))
     setCounts(prev => ({
       ...prev,

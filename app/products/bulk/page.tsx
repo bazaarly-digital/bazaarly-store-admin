@@ -155,8 +155,10 @@ export default function BulkProductPage() {
     let saved = 0
 
     // Use create-product API (service role — bypasses RLS)
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) { toast.error('Session expired — please log in again'); setSaving(false); return }
+    // Use refreshSession to guarantee a non-stale token
+    const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession()
+    const session = refreshed.session
+    if (!session || refreshErr) { toast.error('Session expired — please log in again'); setSaving(false); return }
     const token = session.access_token
 
     for (const row of valid) {
