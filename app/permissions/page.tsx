@@ -117,17 +117,22 @@ export default function PermissionsPage() {
 
   const save = async () => {
     setSaving(true)
-    // Merge with defaults to ensure all keys are present — prevents missing key issues in middleware
     const toSave = {
-      staff:    { ...DEFAULT_PERMISSIONS.staff,    ...permissions.staff },
-      admin:    { ...DEFAULT_PERMISSIONS.admin,    ...permissions.admin },
+      staff: { ...DEFAULT_PERMISSIONS.staff, ...permissions.staff },
+      admin: { ...DEFAULT_PERMISSIONS.admin, ...permissions.admin },
     }
-    const { error } = await supabase.from('site_config').upsert(
-      { key: 'role_permissions', value: JSON.stringify(toSave) },
-      { onConflict: 'key' }
-    )
-    if (error) toast.error('Save failed: ' + error.message)
-    else toast.success('Permissions saved! Changes take effect on next page load.')
+    try {
+      const res = await fetch('/api/save-permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions: toSave }),
+      })
+      const data = await res.json()
+      if (!res.ok) toast.error('Save failed: ' + (data.error || 'Unknown error'))
+      else toast.success('Permissions saved! Changes take effect on next page load.')
+    } catch (e: any) {
+      toast.error('Save failed: ' + e.message)
+    }
     setSaving(false)
   }
 
@@ -216,7 +221,7 @@ export default function PermissionsPage() {
           ))}
         </div>
 
-        
+        {isSuperAdmin && (
           <>
             <div className="mb-4 p-3 rounded-lg text-xs" style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', color: '#166534' }}>
               Editing permissions for: <strong>{activeRole === 'staff' ? 'Staff' : 'Admin'}</strong> role.
@@ -269,7 +274,8 @@ export default function PermissionsPage() {
                 <Save size={14} /> {saving ? 'Saving...' : 'Save Permissions'}
               </button>
             </div>
-          </>  
+          </>
+        )}
       </div>
     </AdminLayout>
   )
