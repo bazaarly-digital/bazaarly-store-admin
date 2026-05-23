@@ -75,8 +75,12 @@ export default function ReturnsPage() {
     })
     if (!ok) return
 
-    const { error } = await supabase.from('orders').update({ status: newStatus, updated_at: new Date().toISOString() }).eq('id', id)
-    if (error) { toast.error('Update failed: ' + error.message); return }
+    const res = await fetch('/api/update-order-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: id, fields: { status: newStatus } }),
+    })
+    if (!res.ok) { const d = await res.json(); toast.error('Update failed: ' + (d.error || 'Unknown error')); return }
 
     // Restore stock automatically when return is approved
     if (isApprove) {

@@ -661,8 +661,8 @@ function BannerEditor({ initial, onSave, onCancel, displayOrder }: {
 
   const deleteSlide = (idx: number) => {
     if (state.slides.length <= 1) { toast.error('A banner must have at least one slide'); return }
-    if (!confirm(`Delete Slide ${idx + 1}?`)) return
     setState(p => ({ ...p, slides: p.slides.filter((_, i) => i !== idx) }))
+    toast.success(`Slide ${idx + 1} removed`)
     if (editingIdx === idx) setEditingIdx(null)
     else if (editingIdx !== null && editingIdx > idx) setEditingIdx(editingIdx - 1)
   }

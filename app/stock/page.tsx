@@ -76,13 +76,14 @@ export default function StockPage() {
     if (changed.length === 0) { toast.error('No changes to save'); return }
     setSaving(true)
     try {
-      const results = await Promise.all(
-        changed.map(c => supabase.from('product_variants').update({ stock: c.newStock }).eq('id', c.variantId))
-      )
-      const errors = results.filter(r => r.error)
-      if (errors.length > 0) {
-        toast.error(`${errors.length} update(s) failed — check console`)
-        console.error(errors.map(r => r.error))
+      const res = await fetch('/api/save-stock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates: changed }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) {
+        toast.error(`${(data.errors || []).length || 1} update(s) failed`)
       } else {
         toast.success(`${changed.length} variant${changed.length > 1 ? 's' : ''} updated!`)
       }
@@ -147,7 +148,11 @@ export default function StockPage() {
         if (variant) {
           updates.push(
             Promise.resolve(
-              supabase.from('product_variants').update({ stock: row.stock }).eq('id', variant.id)
+              fetch('/api/save-stock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ updates: [{ variantId: variant.id, newStock: row.stock }] }),
+          })
             ).then(() => { updated++ })
           )
         } else { notFound++ }
@@ -156,7 +161,11 @@ export default function StockPage() {
         product.variants.forEach(v => {
           updates.push(
             Promise.resolve(
-              supabase.from('product_variants').update({ stock: perVariant }).eq('id', v.id)
+              fetch('/api/save-stock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ updates: [{ variantId: v.id, newStock: perVariant }] }),
+              })
             ).then(() => {})
           )
         })

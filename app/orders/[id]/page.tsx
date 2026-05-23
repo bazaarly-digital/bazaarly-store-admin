@@ -90,25 +90,25 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
 
     setSaving(true)
     try {
-      const { error: statusError } = await supabase
-        .from('orders')
-        .update({ status })
-        .eq('id', params.id)
-
-      if (statusError) {
-        toast.error('Status update failed: ' + statusError.message)
+      const saveRes = await fetch('/api/update-order-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: params.id,
+          fields: {
+            status,
+            ...(trackingId || courierName ? {
+              tracking_id: trackingId || null,
+              courier_name: courierName || null,
+            } : {}),
+          },
+        }),
+      })
+      if (!saveRes.ok) {
+        const d = await saveRes.json()
+        toast.error('Status update failed: ' + (d.error || 'Unknown error'))
         setSaving(false)
         return
-      }
-
-      if (trackingId || courierName) {
-        await supabase
-          .from('orders')
-          .update({
-            tracking_id: trackingId || null,
-            courier_name: courierName || null,
-          })
-          .eq('id', params.id)
       }
 
       toast.success('Order updated!')
