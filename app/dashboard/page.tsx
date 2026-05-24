@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
-import { ShoppingBag, Users, Package, TrendingUp, Clock, Check, Truck, RefreshCw } from 'lucide-react'
+import { ShoppingBag, Users, Package, TrendingUp, Clock, Check, Truck, RefreshCw, Star } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 
@@ -38,7 +38,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState({
     totalOrders: 0, todayOrders: 0, totalRevenue: 0,
     totalCustomers: 0, pendingOrders: 0, shippedOrders: 0,
-    deliveredOrders: 0, totalProducts: 0, revenueAvailable: false,
+    deliveredOrders: 0, totalProducts: 0, revenueAvailable: false, pendingReviews: 0,
   })
   const [recentOrders, setRecentOrders] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -61,7 +61,7 @@ export default function DashboardPage() {
       // Use UTC date to match DB timestamps
       const todayUtc = new Date().toISOString().split('T')[0]
 
-      const [ordersRes, todayRes, customersRes, pendingRes, shippedRes, deliveredRes, productsRes, recentRes] =
+      const [ordersRes, todayRes, customersRes, pendingRes, shippedRes, deliveredRes, productsRes, recentRes, reviewsCountRes] =
         await Promise.all([
           supabase.from('orders').select('*', { count: 'exact', head: true }),
           supabase.from('orders').select('*', { count: 'exact', head: true }).gte('created_at', todayUtc),
@@ -74,6 +74,7 @@ export default function DashboardPage() {
             .select('id, order_number, total_amount, status, created_at, profiles(full_name, email)')
             .order('created_at', { ascending: false })
             .limit(8),
+          supabase.from('reviews').select('*', { count: 'exact', head: true }).eq('is_approved', false),
         ])
 
       // Check for critical errors
@@ -100,6 +101,7 @@ export default function DashboardPage() {
         shippedOrders:   shippedRes.count   || 0,
         deliveredOrders: deliveredRes.count || 0,
         totalProducts:   productsRes.count  || 0,
+        pendingReviews:  reviewsCountRes?.count || 0,
       })
       setRecentOrders(recentRes.data || [])
     } catch (e: any) {
@@ -198,6 +200,7 @@ export default function DashboardPage() {
             { label: 'Confirmed', value: stats.pendingOrders,   icon: Clock,  color: '#F59E0B', href: '/orders?status=confirmed' },
             { label: 'Shipped',   value: stats.shippedOrders,   icon: Truck,  color: '#3B82F6', href: '/orders?status=shipped'   },
             { label: 'Delivered', value: stats.deliveredOrders, icon: Check,  color: '#10B981', href: '/orders?status=delivered'  },
+            { label: 'Reviews',   value: stats.pendingReviews,  icon: Star,   color: '#8B1A2B', href: '/reviews'                  },
           ].map((s, i) => (
             <Link key={i} href={s.href}
               className="card p-4 flex items-center gap-4 hover:shadow-md transition-shadow">

@@ -160,7 +160,8 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                 },
               }),
             }).catch(() => {})
-            if (status === 'shipped') toast.success('Status saved · Customer email sent')
+            if (['shipped','delivered','cancelled','return_approved'].includes(status))
+              toast.success('Status saved · Customer email sent')
           }
         } catch {}
       }

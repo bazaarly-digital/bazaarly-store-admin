@@ -43,7 +43,7 @@ export default function ReviewsPage() {
     try {
       const { data, error } = await supabase
         .from('reviews')
-        .select('id, rating, comment, created_at, is_approved, profiles(full_name, email), products(name, slug)')
+        .select('id, rating, comment, created_at, is_approved, is_verified_purchase, profiles(full_name, email), products(name, slug)')
         .eq('is_approved', t === 'approved')
         .order('created_at', { ascending: false })
         .limit(100)
@@ -179,6 +179,11 @@ export default function ReviewsPage() {
                       </p>
                       {r.profiles?.email && (
                         <p className="text-xs text-gray-400 hidden sm:block">{r.profiles?.email}</p>
+                      )}
+                      {(r as any).is_verified_purchase && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">
+                          ✓ Verified Purchase
+                        </span>
                       )}
                     </div>
                     <StarRating rating={r.rating} />

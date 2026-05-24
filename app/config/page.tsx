@@ -699,6 +699,7 @@ export default function ConfigPage() {
                             <input
                               type="text"
                               className="input w-full"
+                              aria-label={field.label}
                               value={config[field.key] || ''}
                               onChange={e => setConfig(p => ({ ...p, [field.key]: e.target.value }))}
                               placeholder={field.placeholder}
@@ -819,7 +820,7 @@ export default function ConfigPage() {
                       <p className="text-sm font-medium text-gray-900">{label}</p>
                       <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
                       <p className="text-xs text-gray-400 mt-1">{example}</p>
-                      <input type="text" value={config[key] || ''} onChange={e => setConfig(p => ({ ...p, [key]: e.target.value }))}
+                      <input type="text" aria-label="Hex colour value" value={config[key] || ''} onChange={e => setConfig(p => ({ ...p, [key]: e.target.value }))}
                         placeholder="#000000" className="input mt-2 text-xs font-mono" style={{ height: 30 }} />
                     </div>
                   </div>

@@ -175,7 +175,7 @@ export default function ResetPage() {
             <p className="text-xs text-red-700 mb-3">
               Type <strong>RESET</strong> to confirm — this cannot be undone:
             </p>
-            <input type="text" value={confirmText}
+            <input type="text" aria-label="Confirmation text — type RESET to confirm" value={confirmText}
               onChange={e => setConfirmText(e.target.value.toUpperCase())}
               placeholder="Type RESET here" className="input mb-3"
               style={{ borderColor: '#DC2626' }} />

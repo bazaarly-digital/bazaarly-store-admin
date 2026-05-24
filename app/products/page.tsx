@@ -150,7 +150,7 @@ export default function ProductsPage() {
 
           {/* Desktop table */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm" style={{ minWidth: 640 }}>
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/50">
                   {['Product','Category','Price','Stock','Status','Actions'].map(h => (

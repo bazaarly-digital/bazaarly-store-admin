@@ -11,6 +11,9 @@ export async function POST(request: Request) {
   )
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
+  const { data: _profile } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+  if (!_profile || !['staff','admin','manager','superadmin'].includes((_profile as any).role))
+    return NextResponse.json({ error: 'Access denied' }, { status: 403 })
 
   const { apiKey } = await request.json()
   if (!apiKey) return NextResponse.json({ ok: false, error: 'Missing API key' })

@@ -212,7 +212,7 @@ export default function OrdersPage() {
 
           {/* Desktop table */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm" style={{ minWidth: 680 }}>
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/50">
                   {['Order #','Customer','Amount','Payment','Status','Date',''].map(h => (
