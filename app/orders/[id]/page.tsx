@@ -149,7 +149,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 type: 'order_status_update',
-                customerEmail: order.profiles.email,
+                customerEmail: order.profiles?.email || '',
                 newStatus: status,
                 trackingId: trackingId || '',
                 courierName: courierName || '',

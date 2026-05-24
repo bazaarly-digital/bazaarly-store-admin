@@ -117,6 +117,33 @@ export default function ReturnsPage() {
     } else {
       toast.success('Return rejected')
     }
+
+    // Send customer email notification for approve/reject
+    try {
+      const returnOrder = returns.find(r => r.id === id)
+      const customerEmail = returnOrder?.profiles?.email
+      if (customerEmail) {
+        const { data: sfData } = await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()
+        const sfUrl = (sfData as any)?.value || ''
+        if (sfUrl) {
+          fetch(`${sfUrl}/api/send-email`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              type: 'order_status_update',
+              customerEmail,
+              newStatus,
+              order: {
+                id,
+                order_number: returnOrder?.order_number || '',
+                total_amount: returnOrder?.total_amount || 0,
+              },
+            }),
+          }).catch(() => {})
+        }
+      }
+    } catch {}
+
     // Remove from current tab list and refresh counts
     setReturns(prev => prev.filter(r => r.id !== id))
     loadCounts()
