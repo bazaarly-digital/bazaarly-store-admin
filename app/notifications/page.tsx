@@ -146,7 +146,10 @@ export default function NotificationsPage() {
               const Icon  = ICONS[n.type] || Bell
               const color = COLORS[n.type] || '#6B7280'
               const href  = n.reference_type === 'order'   ? `/orders/${n.reference_id}`
-                          : n.reference_type === 'product' ? `/products/${n.reference_id}` : null
+                          : n.reference_type === 'product' ? `/products/${n.reference_id}`
+                          : n.reference_type === 'stock'   ? '/stock'
+                          : n.type === 'low_stock'          ? '/stock'
+                          : null
               return (
                 <div key={n.id}
                   className={`card p-4 flex items-start gap-4 transition-all cursor-default ${!n.is_read ? 'border-l-4' : ''}`}
