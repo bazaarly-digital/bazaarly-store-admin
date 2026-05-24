@@ -138,6 +138,34 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         } catch {}
       }
 
+      // Send customer email for every meaningful status change
+      const emailStatuses = ['shipped', 'delivered', 'cancelled', 'return_approved']
+      if (emailStatuses.includes(status) && order.profiles?.email) {
+        try {
+          const sfUrl2 = (await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()).data?.value || ''
+          if (sfUrl2) {
+            fetch(`${sfUrl2}/api/send-email`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                type: 'order_status_update',
+                customerEmail: order.profiles.email,
+                newStatus: status,
+                trackingId: trackingId || '',
+                courierName: courierName || '',
+                order: {
+                  id: params.id,
+                  order_number: order.order_number || '',
+                  total_amount: order.total_amount || 0,
+                },
+              }),
+            }).catch(() => {})
+            if (status === 'shipped') toast.success('Status saved · Customer email sent')
+          }
+        } catch {}
+      }
+
+      // Also send WhatsApp when shipped (if opted in)
       if (status === 'shipped' && trackingId && order.profiles?.whatsapp_opted_in && !waNotified) {
         try {
           await fetch('/api/whatsapp', {
