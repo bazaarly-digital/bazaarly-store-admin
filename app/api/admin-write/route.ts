@@ -10,9 +10,16 @@ import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 
 const ALLOWED_TABLES = [
-  'banners', 'coupons', 'categories', 'products', 'product_images',
-  'product_variants', 'admin_notifications', 'profiles', 'site_config',
-  'restock_requests',
+  // Product & inventory
+  'products', 'product_images', 'product_variants', 'categories', 'banners',
+  // Commerce
+  'coupons', 'orders', 'restock_requests',
+  // Content & config
+  'site_config', 'pages',
+  // Users & admin
+  'profiles', 'admin_notifications',
+  // Reviews & contact
+  'reviews', 'contact_messages',
 ]
 const ALLOWED_OPS = ['insert', 'update', 'delete', 'upsert']
 

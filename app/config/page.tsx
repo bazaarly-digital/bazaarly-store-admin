@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
+import { adminWrite } from '@/lib/admin-write'
 import toast from 'react-hot-toast'
 import {
   Upload, RefreshCw, Eye, EyeOff, CheckCircle, XCircle,
@@ -402,13 +403,13 @@ export default function ConfigPage() {
     setSaving(true)
     try {
       const updates = Object.entries(config).map(([key, value]) =>
-        supabase.from('site_config').upsert(
+        adminWrite('site_config', 'upsert',
           { key, value, updated_at: new Date().toISOString() },
-          { onConflict: 'key' }
+          { conflict: 'key' }
         )
       )
       const results = await Promise.all(updates)
-      const failed = results.filter(r => r.error)
+      const failed = results.filter(r => !r.ok)
       if (failed.length > 0) {
         toast.error(`${failed.length} setting(s) failed to save.`)
       } else {

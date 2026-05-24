@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
+import { adminWrite } from '@/lib/admin-write'
 import toast from 'react-hot-toast'
 import { Save, Plus, Trash2, ChevronDown, ChevronUp, ExternalLink, RefreshCw } from 'lucide-react'
 
@@ -256,9 +257,9 @@ export default function PagesPage() {
 
   // Save one key to site_config
   const saveKey = async (key: string, value: string): Promise<boolean> => {
-    const { error } = await supabase.from('site_config')
-      .upsert({ key, value }, { onConflict: 'key' })
-    if (error) { toast.error(`Save failed for "${key}": ` + error.message); return false }
+    const { ok, error } = await adminWrite('site_config', 'upsert',
+      { key, value }, { conflict: 'key' })
+    if (!ok) { toast.error(`Save failed for "${key}": ` + (error || 'Unknown error')); return false }
     return true
   }
 
