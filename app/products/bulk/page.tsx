@@ -96,7 +96,17 @@ export default function BulkProductPage() {
   }
 
   const handleMultipleImages = async (files: FileList) => {
-    const newRows: BulkProduct[] = Array.from(files).map(file => ({
+    // FIX (BUG-4): addRow() checks MAX_BULK_ROWS but handleMultipleImages bypasses it.
+    // Dropping 30 images created 30 rows, hitting Vercel's timeout on save.
+    const currentCount = rows.filter(r => r.name || r.imagePreview).length
+    const hasOnlyEmpty = rows.length === 1 && !rows[0].name && !rows[0].imagePreview
+    const slots = MAX_BULK_ROWS - (hasOnlyEmpty ? 0 : currentCount)
+    const filesToUse = Array.from(files).slice(0, slots)
+    if (filesToUse.length < files.length) {
+      toast.error(`Only ${slots} slot(s) available — ${files.length - filesToUse.length} image(s) skipped. Save this batch first.`)
+    }
+    if (filesToUse.length === 0) return
+    const newRows: BulkProduct[] = filesToUse.map(file => ({
       ...emptyProduct(),
       imageFile: file,
       imagePreview: URL.createObjectURL(file),
@@ -116,7 +126,7 @@ export default function BulkProductPage() {
     // All uploads in parallel
     await Promise.all(newRows.map(async (row, i) => {
       try {
-        const url = await uploadImage(row.id, files[i])
+        const url = await uploadImage(row.id, filesToUse[i])
         setRows(prev => prev.map(r => r.id === row.id ? { ...r, imageUrl: url, uploading: false } : r))
       } catch {
         setRows(prev => prev.map(r => r.id === row.id ? { ...r, uploading: false } : r))

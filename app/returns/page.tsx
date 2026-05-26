@@ -65,7 +65,10 @@ export default function ReturnsPage() {
   }
 
   const update = async (id: string, newStatus: string, orderRef: string) => {
-    setUpdating(id)
+    // FIX (BUG-3): Three spinner-stuck bugs fixed:
+    // A) setUpdating(id) was before confirm dialog — spinner showed while user was deciding.
+    // B) User cancels → early return WITHOUT setUpdating(null) → spinner stuck forever.
+    // C) API error → early return WITHOUT setUpdating(null) → spinner stuck forever.
     const isApprove = newStatus === 'return_approved'
     const ok = await confirm({
       title: isApprove ? 'Approve Return?' : 'Reject Return?',
@@ -75,8 +78,10 @@ export default function ReturnsPage() {
       confirmLabel: isApprove ? 'Approve' : 'Reject',
       danger: !isApprove,
     })
-    if (!ok) return
+    if (!ok) return  // User cancelled — setUpdating never called, nothing to clear
 
+    setUpdating(id)  // Only start spinner AFTER user confirms
+    try {
     const res = await fetch('/api/update-order-status', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -147,7 +152,9 @@ export default function ReturnsPage() {
     // Remove from current tab list and refresh counts
     setReturns(prev => prev.filter(r => r.id !== id))
     loadCounts()
-    setUpdating(null)
+    } finally {
+      setUpdating(null)  // Always clear spinner, even on error
+    }
   }
 
   const refresh = () => {

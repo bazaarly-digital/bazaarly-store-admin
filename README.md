@@ -1,23 +1,18 @@
-# Admin Panel Audit Fix Package
+# Admin Panel — Round 2 Audit Fix Package
 
-## How to apply
+## Files to copy into skss-admin/
 
-Copy each file to the same relative path inside `skss-admin/`.
+| Source | Destination | Fix |
+|--------|-------------|-----|
+| `app/api/test-razorpay/route.ts` | **NEW FILE** `app/api/test-razorpay/route.ts` | Razorpay Test Connection was 404 |
+| `app/orders/[id]/page.tsx` | Replace existing | WhatsApp call now sends Bearer token |
+| `app/returns/page.tsx` | Replace existing | Spinner no longer gets stuck |
+| `app/products/bulk/page.tsx` | Replace existing | Multi-image drop respects 20-row limit |
 
-| File | Action | What changed |
-|------|--------|--------------|
-| `app/api/reset-data/route.ts` | **NEW FILE** | Reset page called this route but it never existed — creates it |
-| `app/staff/page.tsx` | Replace | `getSession()` → `refreshSession()` for security-sensitive token |
-| `app/notifications/page.tsx` | Replace | Mark-all-read: N individual API calls → 1 batch update |
-| `app/products/bulk/page.tsx` | Replace | Add 20-row limit to prevent Vercel timeout |
-
-## Also do manually (git commands)
-
-Delete the two stale re-export files that create phantom routes:
+## Delete manually (run in skss-admin/)
 ```bash
-git rm app/orders/id/page.tsx
-git rm app/products/id/page.tsx
+git rm app/orders/id/page.tsx app/products/id/page.tsx
 git commit -m "fix: remove stale literal routes /orders/id and /products/id"
 ```
 
-Full details in `ADMIN_AUDIT_REPORT.md`.
+See `ADMIN_AUDIT_REPORT_V2.md` for full details.
