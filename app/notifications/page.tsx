@@ -42,7 +42,8 @@ export default function NotificationsPage() {
     markTimerRef.current = setTimeout(async () => {
       const unreadIds = (data || []).filter((n: any) => !n.is_read).map((n: any) => n.id)
       if (unreadIds.length === 0) return
-      await Promise.all(unreadIds.map((id: string) => adminWrite('admin_notifications', 'update', { is_read: true }, { id })))
+      // FIX: single batch update instead of N individual calls
+      await supabase.from('admin_notifications').update({ is_read: true }).eq('is_read', false)
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
     }, 3000)
   }
@@ -72,10 +73,18 @@ export default function NotificationsPage() {
   const markAllRead = async () => {
     setMarking(true)
     const unread = notifications.filter(n => !n.is_read)
-    if (unread.length === 0) return
-    // Mark each unread notification individually
-    await Promise.all(unread.map(n => adminWrite('admin_notifications', 'update', { is_read: true }, { id: n.id })))
+    if (unread.length === 0) { setMarking(false); return }
+    // FIX: replaced N individual adminWrite calls with a single batch update.
+    // Old approach fired one API request per notification — with 50 unread notifications
+    // that was 50 sequential round trips. Now we use a single UPDATE with .eq('is_read', false).
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { setMarking(false); return }
+    await supabase
+      .from('admin_notifications')
+      .update({ is_read: true })
+      .eq('is_read', false)
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
+    setMarking(false)
     toast.success('All marked as read')
   }
 

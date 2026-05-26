@@ -40,13 +40,11 @@ export default function StaffPage() {
   const { confirm, ConfirmModal }     = useConfirm()
 
   const getToken = async () => {
-    const { data: { session }, error } = await supabase.auth.getSession()
-    if (error || !session) {
-      // Refresh the session if stale
-      const { data: refreshed } = await supabase.auth.refreshSession()
-      return refreshed.session?.access_token || ''
-    }
-    return session.access_token
+    // FIX: getSession() reads from local storage — token may be stale/unvalidated.
+    // For security-sensitive staff management calls, always use refreshSession()
+    // which validates with Supabase server before returning a fresh token.
+    const { data: refreshed } = await supabase.auth.refreshSession()
+    return refreshed.session?.access_token || ''
   }
 
   const loadStaff = useCallback(async () => {

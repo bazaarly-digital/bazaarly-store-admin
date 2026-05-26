@@ -126,7 +126,16 @@ export default function BulkProductPage() {
   }
 
   const removeRow = (id: string) => setRows(prev => prev.filter(r => r.id !== id))
-  const addRow    = () => setRows(prev => [...prev, emptyProduct()])
+  const MAX_BULK_ROWS = 20
+  const addRow = () => {
+    // FIX: cap at 20 rows — each row triggers a Cloudinary upload + API call on save.
+    // Without a limit, a large batch easily exceeds Vercel's 10s function timeout.
+    if (rows.length >= MAX_BULK_ROWS) {
+      toast.error(`Maximum ${MAX_BULK_ROWS} products per bulk upload. Save this batch first.`)
+      return
+    }
+    setRows(prev => [...prev, emptyProduct()])
+  }
 
   const toggleOccasion = (id: string, occ: string) =>
     setRows(prev => prev.map(r => r.id === id ? {
