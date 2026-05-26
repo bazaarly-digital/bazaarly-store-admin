@@ -60,6 +60,11 @@ function MobileTopBar({ unreadCount }: { unreadCount: number }) {
     : pathname.startsWith('/config') ? 'Config'
     : pathname.startsWith('/pages') ? 'Pages'
     : pathname.startsWith('/reset') ? 'Reset Data'
+    : pathname.startsWith('/lookbook') ? 'Lookbook'
+    : pathname.startsWith('/occasions') ? 'Occasions'
+    : pathname.startsWith('/weavers') ? 'Weavers'
+    : pathname.startsWith('/fabric-guide') ? 'Fabric Guide'
+    : pathname.startsWith('/flash-sales') ? 'Flash Sales'
     : 'Admin Panel'
   return (
     <div className="md:hidden h-14 flex items-center pl-14 pr-4 border-b sticky top-0 z-30 bg-white shadow-sm"

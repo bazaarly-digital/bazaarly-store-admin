@@ -8,7 +8,7 @@ import {
   Image as ImgIcon, UserCog, FolderOpen, Settings, LogOut, Bell,
   Menu, X, BarChart2, PackagePlus, RefreshCcw, FileText, Star,
   ShieldCheck, ChevronDown, ChevronRight,
-} from 'lucide-react'
+  Camera, Sparkles, BookOpen, UserCircle2, Zap } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
@@ -39,12 +39,17 @@ const NAV_GROUPS = [
       { label: 'Customers',    href: '/customers',     icon: Users,           permission: 'customers' },
       { label: 'Reviews',      href: '/reviews',       icon: Star,            permission: 'reviews' },
       { label: 'Coupons',      href: '/coupons',       icon: Tag,             permission: 'coupons' },
+      { label: 'Flash Sales',  href: '/flash-sales',   icon: Zap,             permission: 'coupons' },
     ]
   },
   {
     label: 'Content',
     items: [
       { label: 'Banners',      href: '/banners',       icon: ImgIcon,         permission: 'banners' },
+      { label: 'Lookbook',     href: '/lookbook',      icon: Camera,          permission: 'banners' },
+      { label: 'Occasions',    href: '/occasions',     icon: Sparkles,        permission: 'banners' },
+      { label: 'Weavers',      href: '/weavers',       icon: UserCircle2,     permission: 'pages' },
+      { label: 'Fabric Guide', href: '/fabric-guide',  icon: BookOpen,        permission: 'pages' },
       { label: 'Pages',        href: '/pages',         icon: FileText,        permission: 'pages' },
     ]
   },

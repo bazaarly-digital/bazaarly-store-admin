@@ -20,6 +20,9 @@ const ALLOWED_TABLES = [
   'profiles', 'admin_notifications',
   // Reviews & contact
   'reviews', 'contact_messages',
+  // Tier 2 new tables
+  'occasions', 'fabric_guides', 'lookbook_photos', 'flash_sales',
+  'flash_sale_products', 'weavers', 'comparison_sessions',
 ]
 const ALLOWED_OPS = ['insert', 'update', 'delete', 'upsert']
 
