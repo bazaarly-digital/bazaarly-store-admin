@@ -88,6 +88,17 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       return
     }
 
+    // FIX (H-5): Require tracking ID when setting status to 'shipped'
+    // Previously an admin could save an empty tracking ID, breaking customer tracking links.
+    if (status === 'shipped' && !trackingId.trim()) {
+      toast.error('Please enter a Tracking ID (AWB number) before marking as Shipped')
+      return
+    }
+    if (status === 'shipped' && trackingId.trim().length < 4) {
+      toast.error('Tracking ID appears too short — please enter the full AWB number')
+      return
+    }
+
     setSaving(true)
     try {
       const saveRes = await fetch('/api/update-order-status', {

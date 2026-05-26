@@ -5,6 +5,15 @@ const STAFF_ROLES = ['staff', 'admin', 'manager', 'superadmin']
 
 // ── Rate limiting ─────────────────────────────────────────────────────────────
 interface RateLimitEntry { count: number; resetAt: number }
+// FIX (H-8): IMPORTANT — this in-memory rate limiter is NOT reliable on Vercel.
+// Each serverless function cold start creates a new Map, resetting all counters.
+// Under moderate traffic, multiple instances run in parallel with independent Maps,
+// so an attacker can bypass the limit by hitting different instances.
+//
+// ✅ For production, replace this Map with Redis (e.g. Upstash):
+//    https://docs.upstash.com/redis/quickstarts/nextjs-rate-limiting
+//
+// The current implementation is acceptable for low-traffic or staging environments.
 const loginAttempts = new Map<string, RateLimitEntry>()
 const RATE_LIMIT_MAX    = 10
 const RATE_LIMIT_WINDOW = 15 * 60 * 1000
