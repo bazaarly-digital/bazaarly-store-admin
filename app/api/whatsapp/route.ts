@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Verify the caller has a staff/admin role (not a customer account)
+  try {
   const { data: profile } = await supabase
     .from('profiles')
     .select('role, is_blocked')
@@ -72,4 +73,8 @@ export async function POST(req: NextRequest) {
     success: false,
     error: 'WhatsApp notifications disabled until DLT registration is complete'
   })
+  } catch (e: any) {
+    console.error('whatsapp route error:', e)
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
+  }
 }

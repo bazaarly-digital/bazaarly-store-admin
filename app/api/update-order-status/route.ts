@@ -4,35 +4,40 @@ import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 
 export async function POST(request: Request) {
-  const cookieStore = cookies()
-  const anonClient = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { get: (n) => cookieStore.get(n)?.value } }
-  )
-  const { data: { user } } = await anonClient.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
+  try {
+    const cookieStore = cookies()
+    const anonClient = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { cookies: { get: (n) => cookieStore.get(n)?.value } }
+    )
+    const { data: { user } } = await anonClient.auth.getUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
-  const { data: profile } = await anonClient.from('profiles')
-    .select('role').eq('id', user.id).maybeSingle()
-  const allowed = ['staff', 'admin', 'manager', 'superadmin']
-  if (!profile || !allowed.includes(profile.role))
-    return NextResponse.json({ error: 'Access denied' }, { status: 403 })
+    const { data: profile } = await anonClient.from('profiles')
+      .select('role').eq('id', user.id).maybeSingle()
+    const allowed = ['staff', 'admin', 'manager', 'superadmin']
+    if (!profile || !allowed.includes(profile.role))
+      return NextResponse.json({ error: 'Access denied' }, { status: 403 })
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    )
 
-  const { orderId, fields } = await request.json()
-  if (!orderId || !fields)
-    return NextResponse.json({ error: 'Missing orderId or fields' }, { status: 400 })
+    const { orderId, fields } = await request.json()
+    if (!orderId || !fields)
+      return NextResponse.json({ error: 'Missing orderId or fields' }, { status: 400 })
 
-  const { error } = await supabase
-    .from('orders')
-    .update({ ...fields, updated_at: new Date().toISOString() })
-    .eq('id', orderId)
+    const { error } = await supabase
+      .from('orders')
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq('id', orderId)
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  } catch (e: any) {
+    console.error('update-order-status error:', e)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
 }

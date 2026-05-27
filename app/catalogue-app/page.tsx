@@ -12,50 +12,59 @@ export default function CatalogueAppPage() {
   const [stats, setStats]   = useState({ total: 0, today: 0, thisWeek: 0, totalValue: 0 })
   const [recent, setRecent] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [catalogueUrl, setCatalogueUrl] = useState('')
 
   useEffect(() => {
     const load = async () => {
       setLoading(true)
-      const now   = new Date()
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
-      const week  = new Date(now.getTime() - 7 * 86400000).toISOString()
+      setLoadError(false)
+      try {
+        const now   = new Date()
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
+        const week  = new Date(now.getTime() - 7 * 86400000).toISOString()
 
-      const [totalRes, todayRes, weekRes, recentRes, cfgRes] = await Promise.all([
-        supabase.from('catalogue_sessions').select('*', { count: 'exact', head: true }),
-        supabase.from('catalogue_sessions').select('*', { count: 'exact', head: true }).gte('created_at', today),
-        supabase.from('catalogue_sessions').select('*', { count: 'exact', head: true }).gte('created_at', week),
-        supabase.from('catalogue_sessions').select('id, name, phone, wishlist, created_at').order('created_at', { ascending: false }).limit(5),
-        supabase.from('site_config').select('value').eq('key', 'catalogue_url').maybeSingle(),
-      ])
+        const [totalRes, todayRes, weekRes, recentRes, cfgRes] = await Promise.all([
+          supabase.from('catalogue_sessions').select('*', { count: 'exact', head: true }),
+          supabase.from('catalogue_sessions').select('*', { count: 'exact', head: true }).gte('created_at', today),
+          supabase.from('catalogue_sessions').select('*', { count: 'exact', head: true }).gte('created_at', week),
+          supabase.from('catalogue_sessions').select('id, name, phone, wishlist, created_at').order('created_at', { ascending: false }).limit(5),
+          supabase.from('site_config').select('value').eq('key', 'catalogue_url').maybeSingle(),
+        ])
 
-      // Calculate total wishlist value — batched to avoid loading all rows at once
-      let totalValue = 0
-      let wlFrom = 0
-      const WL_BATCH = 1000
-      while (true) {
-        const { data: batch } = await supabase
-          .from('catalogue_sessions')
-          .select('wishlist')
-          .range(wlFrom, wlFrom + WL_BATCH - 1)
-        if (!batch || batch.length === 0) break
-        totalValue += batch.reduce((sum: number, row: any) => {
-          const items = Array.isArray(row.wishlist) ? row.wishlist : []
-          return sum + items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
-        }, 0)
-        if (batch.length < WL_BATCH) break
-        wlFrom += WL_BATCH
+        // Calculate total wishlist value — batched to avoid loading all rows at once
+        let totalValue = 0
+        let wlFrom = 0
+        const WL_BATCH = 1000
+        while (true) {
+          const { data: batch, error: batchErr } = await supabase
+            .from('catalogue_sessions')
+            .select('wishlist')
+            .range(wlFrom, wlFrom + WL_BATCH - 1)
+          if (batchErr) throw new Error(batchErr.message)
+          if (!batch || batch.length === 0) break
+          totalValue += batch.reduce((sum: number, row: any) => {
+            const items = Array.isArray(row.wishlist) ? row.wishlist : []
+            return sum + items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
+          }, 0)
+          if (batch.length < WL_BATCH) break
+          wlFrom += WL_BATCH
+        }
+
+        setStats({
+          total:      totalRes.count || 0,
+          today:      todayRes.count || 0,
+          thisWeek:   weekRes.count  || 0,
+          totalValue,
+        })
+        setRecent(recentRes.data || [])
+        setCatalogueUrl(cfgRes.data?.value || process.env.NEXT_PUBLIC_CATALOGUE_URL || '')
+      } catch (e) {
+        console.error('Catalogue app load error:', e)
+        setLoadError(true)
+      } finally {
+        setLoading(false)
       }
-
-      setStats({
-        total:      totalRes.count || 0,
-        today:      todayRes.count || 0,
-        thisWeek:   weekRes.count  || 0,
-        totalValue,
-      })
-      setRecent(recentRes.data || [])
-      setCatalogueUrl(cfgRes.data?.value || process.env.NEXT_PUBLIC_CATALOGUE_URL || '')
-      setLoading(false)
     }
     load()
   }, [])
@@ -88,6 +97,14 @@ export default function CatalogueAppPage() {
             </button>
           </div>
         </div>
+
+        {/* Error banner */}
+        {loadError && (
+          <div className="mb-6 p-4 rounded-lg border border-red-200 bg-red-50 flex items-center justify-between gap-4">
+            <p className="text-sm text-red-700">Failed to load catalogue stats. Check your connection.</p>
+            <button onClick={() => window.location.reload()} className="btn btn-sm text-red-700 border-red-300 bg-white">Retry</button>
+          </div>
+        )}
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
