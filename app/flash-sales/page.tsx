@@ -169,7 +169,7 @@ export default function FlashSalesPage() {
                 {!editingSaleId && activeSale && (
                   <div className="flex items-start gap-2 p-3 bg-yellow-50 rounded border border-yellow-200">
                     <AlertTriangle size={16} className="text-yellow-600 mt-0.5 flex-shrink-0" />
-                    <p className="text-sm text-yellow-800">"{activeSale.title}" is currently active. You can create a new sale but cannot activate it until the current one is deactivated.</p>
+                    <p className="text-sm text-yellow-800">&quot;{activeSale.title}&quot; is currently active. You can create a new sale but cannot activate it until the current one is deactivated.</p>
                   </div>
                 )}
                 <div><label className="label">Sale Title *</label><input className="input" value={saleForm.title} onChange={e => setSaleForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Diwali Mega Sale" /></div>
@@ -239,7 +239,7 @@ export default function FlashSalesPage() {
               <div className="card p-12 text-center text-gray-400">
                 <p className="text-4xl mb-3">⚡</p>
                 <p className="text-lg font-medium mb-1">Select a sale first</p>
-                <p className="text-sm">Go to the Sales tab and click "Products" on a sale to manage its products</p>
+                <p className="text-sm">Go to the Sales tab and click &quot;Products&quot; on a sale to manage its products</p>
                 <button type="button" onClick={() => setTab('sales')} className="btn-primary mt-4">Go to Sales</button>
               </div>
             ) : (

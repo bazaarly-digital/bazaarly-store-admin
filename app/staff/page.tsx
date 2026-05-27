@@ -174,7 +174,7 @@ export default function StaffPage() {
         <div className="page-header">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Staff Management</h1>
-            <p className="text-sm text-gray-500 mt-0.5">Manage your team's access levels</p>
+            <p className="text-sm text-gray-500 mt-0.5">Manage your team&apos;s access levels</p>
             {!isSuperAdmin && !loading && (
               <div className="mt-2 flex items-center gap-2 p-2.5 rounded-lg"
                 style={{ background: '#FEF9C3', border: '1px solid #FDE68A' }}>

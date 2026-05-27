@@ -39,6 +39,7 @@ export default function OrdersPage() {
     setStatusFilter(s)
     load(1, '', s)
     setPage(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const load = useCallback(async (p: number, s: string, st: string) => {
@@ -98,6 +99,7 @@ export default function OrdersPage() {
     if (!didMountRef.current) { didMountRef.current = true; return }
     load(1, search, statusFilter)
     setPage(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter])
 
   // Debounce search — wait 400ms after last keystroke before querying DB

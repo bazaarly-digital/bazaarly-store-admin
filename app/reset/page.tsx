@@ -120,7 +120,7 @@ export default function ResetPage() {
             <p className="text-sm font-semibold text-red-800">Cannot be undone</p>
             <p className="text-xs mt-1 text-red-700">
               These actions permanently modify your database. Never run on a live store
-              with real customer orders unless you know exactly what you're doing.
+              with real customer orders unless you know exactly what you&apos;re doing.
             </p>
           </div>
         </div>

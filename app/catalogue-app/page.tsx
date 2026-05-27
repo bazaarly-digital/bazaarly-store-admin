@@ -29,12 +29,23 @@ export default function CatalogueAppPage() {
         supabase.from('site_config').select('value').eq('key', 'catalogue_url').maybeSingle(),
       ])
 
-      // Calculate total wishlist value across all sessions
-      const { data: allWL } = await supabase.from('catalogue_sessions').select('wishlist')
-      const totalValue = (allWL || []).reduce((sum: number, row: any) => {
-        const items = Array.isArray(row.wishlist) ? row.wishlist : []
-        return sum + items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
-      }, 0)
+      // Calculate total wishlist value — batched to avoid loading all rows at once
+      let totalValue = 0
+      let wlFrom = 0
+      const WL_BATCH = 1000
+      while (true) {
+        const { data: batch } = await supabase
+          .from('catalogue_sessions')
+          .select('wishlist')
+          .range(wlFrom, wlFrom + WL_BATCH - 1)
+        if (!batch || batch.length === 0) break
+        totalValue += batch.reduce((sum: number, row: any) => {
+          const items = Array.isArray(row.wishlist) ? row.wishlist : []
+          return sum + items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
+        }, 0)
+        if (batch.length < WL_BATCH) break
+        wlFrom += WL_BATCH
+      }
 
       setStats({
         total:      totalRes.count || 0,
@@ -85,7 +96,7 @@ export default function CatalogueAppPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs text-gray-500 mb-1">{label}</p>
-                  <p className="text-2xl font-bold text-gray-900">{loading ? '—' : (raw ? value : value)}</p>
+                  <p className="text-2xl font-bold text-gray-900">{loading ? '—' : value}</p>
                 </div>
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: color + '18' }}>
                   <Icon size={18} style={{ color }} />

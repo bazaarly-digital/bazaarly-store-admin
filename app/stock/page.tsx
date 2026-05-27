@@ -379,7 +379,7 @@ export default function StockPage() {
                 <Upload size={22} className="text-gray-400 mb-2" />
                 <p className="text-sm font-medium text-gray-600">Click to upload CSV</p>
                 <p className="text-xs text-gray-400 mt-1">
-                  Must have "Product Name" and "Stock" columns
+                  Must have &quot;Product Name&quot; and &quot;Stock&quot; columns
                 </p>
                 <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden"
                   onChange={e => e.target.files?.[0] && handleCSV(e.target.files[0])} />

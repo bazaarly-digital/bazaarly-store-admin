@@ -798,6 +798,7 @@ function BannerListCard({ banner, index, total, onEdit, onDelete, onToggle, onMo
   const { slides, slideCount } = useMemo(() => {
     const s = parseSlidesFromRow(banner)
     return { slides: s, slideCount: s.length }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [banner.slides, banner.image_url, banner.video_url, banner.video_urls])
 
   const first = slides[0]

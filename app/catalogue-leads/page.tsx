@@ -58,9 +58,9 @@ export default function CatalogueLeadsPage() {
 
   const buildWA = (row: any) => {
     const items  = Array.isArray(row.wishlist) ? row.wishlist : []
-    const total  = items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
+    const rowTotal  = items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
     const list   = items.map((it: any, i: number) => `${i+1}. ${it.name} — ${fmt(it.salePrice ?? it.originalPrice)}`).join('\n')
-    const msg    = `Hi ${row.name}, thanks for browsing our catalogue! You shortlisted:\n\n${list}\n\nTotal: ${fmt(total)}\n\nWould you like to schedule a video call to see these in detail?`
+    const msg    = `Hi ${row.name}, thanks for browsing our catalogue! You shortlisted:\n\n${list}\n\nTotal: ${fmt(rowTotal)}\n\nWould you like to schedule a video call to see these in detail?`
     return `https://wa.me/${row.phone}?text=${encodeURIComponent(msg)}`
   }
 
@@ -117,7 +117,7 @@ export default function CatalogueLeadsPage() {
             <div>
               {rows.map(row => {
                 const items   = Array.isArray(row.wishlist) ? row.wishlist : []
-                const total   = items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
+                const rowTotal = items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
                 const isOpen  = expanded === row.id
 
                 return (
@@ -138,7 +138,7 @@ export default function CatalogueLeadsPage() {
 
                       {/* Wishlist summary */}
                       <div className="hidden sm:block text-right flex-shrink-0">
-                        <p className="text-sm font-semibold text-gray-900">{fmt(total)}</p>
+                        <p className="text-sm font-semibold text-gray-900">{fmt(rowTotal)}</p>
                         <p className="text-xs text-gray-400">{items.length} saree{items.length !== 1 ? 's' : ''}</p>
                       </div>
 
@@ -184,7 +184,7 @@ export default function CatalogueLeadsPage() {
                         </div>
                         <div className="mt-3 flex justify-between items-center border-t pt-3" style={{ borderColor: '#E5E7EB' }}>
                           <span className="text-sm text-gray-500">{items.length} saree{items.length !== 1 ? 's' : ''}</span>
-                          <span className="font-bold text-gray-900">{fmt(total)}</span>
+                          <span className="font-bold text-gray-900">{fmt(rowTotal)}</span>
                         </div>
                       </div>
                     )}
