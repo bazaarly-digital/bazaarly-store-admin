@@ -8,14 +8,13 @@ import {
   Image as ImgIcon, UserCog, FolderOpen, Settings, LogOut, Bell,
   Menu, X, BarChart2, PackagePlus, RefreshCcw, FileText, Star,
   ShieldCheck, ChevronDown, ChevronRight,
-  Camera, Sparkles, BookOpen, UserCircle2, Zap } from 'lucide-react'
+  Camera, Sparkles, BookOpen, UserCircle2, Zap,
+  Smartphone, PhoneCall, BarChart, ArrowLeftRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
-// NAV groups with permission keys — controls which roles see which links
-// permission: null means visible to all roles
-// permission: 'key' means only visible if role has that permission OR is superadmin
-const NAV_GROUPS = [
+// ─── Nav groups ───────────────────────────────────────────────────────────────
+const STORE_GROUPS = [
   {
     label: 'Main',
     items: [
@@ -65,7 +64,35 @@ const NAV_GROUPS = [
   },
 ]
 
-// Default permissions fallback — matches what's in site_config
+const CATALOGUE_GROUPS = [
+  {
+    label: 'Overview',
+    items: [
+      { label: 'App Dashboard',   href: '/catalogue-app',          icon: BarChart,    permission: null },
+    ]
+  },
+  {
+    label: 'Leads',
+    items: [
+      { label: 'Enquiries',       href: '/catalogue-leads',        icon: PhoneCall,   permission: null },
+    ]
+  },
+  {
+    label: 'App Content',
+    items: [
+      { label: 'Flash Sales',     href: '/flash-sales',            icon: Zap,         permission: 'coupons' },
+      { label: 'Occasions',       href: '/occasions',              icon: Sparkles,    permission: 'banners' },
+      { label: 'Products',        href: '/products',               icon: Package,     permission: 'products_view' },
+    ]
+  },
+  {
+    label: 'Settings',
+    items: [
+      { label: 'Config',          href: '/config',                 icon: Settings,    permission: 'config' },
+    ]
+  },
+]
+
 const DEFAULT_PERMS: Record<string, Record<string, boolean>> = {
   staff: {
     dashboard: true, orders_view: true, returns: true,
@@ -83,20 +110,45 @@ const DEFAULT_PERMS: Record<string, Record<string, boolean>> = {
   },
 }
 
+// Catalogue app paths — used to auto-switch mode when navigating
+const CATALOGUE_PATHS = ['/catalogue-app', '/catalogue-leads']
+
 export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
-  const pathname = usePathname()
-  const router = useRouter()
-  const [open, setOpen] = useState(false)
-  const [brandName, setBrandName] = useState('SKSS')
+  const pathname  = usePathname()
+  const router    = useRouter()
+  const [open, setOpen]             = useState(false)
+  const [brandName, setBrandName]   = useState('SKSS')
   const [brandSubtitle, setBrandSubtitle] = useState('Admin Panel')
-  const [logoUrl, setLogoUrl] = useState('/logo.png')
-  const [userRole, setUserRole] = useState<string>('staff')
+  const [logoUrl, setLogoUrl]       = useState('/logo.png')
+  const [userRole, setUserRole]     = useState<string>('staff')
   const [permissions, setPermissions] = useState<Record<string, boolean>>(DEFAULT_PERMS.staff)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+  // Mode: 'store' = regular admin, 'catalogue' = catalogue app view
+  const [mode, setMode] = useState<'store' | 'catalogue'>(() => {
+    if (typeof window !== 'undefined') {
+      if (CATALOGUE_PATHS.some(p => window.location.pathname.startsWith(p))) return 'catalogue'
+      return (localStorage.getItem('admin_mode') as 'store' | 'catalogue') || 'store'
+    }
+    return 'store'
+  })
+
+  // Auto-switch when navigating to catalogue pages
+  useEffect(() => {
+    if (CATALOGUE_PATHS.some(p => pathname.startsWith(p))) {
+      setMode('catalogue')
+    }
+  }, [pathname])
+
+  const switchMode = (m: 'store' | 'catalogue') => {
+    setMode(m)
+    try { localStorage.setItem('admin_mode', m) } catch {}
+    if (m === 'catalogue') router.push('/catalogue-app')
+    else router.push('/dashboard')
+    setOpen(false)
+  }
 
   useEffect(() => {
     const load = async () => {
-      // Load brand config
       const { data: cfg } = await supabase.from('site_config')
         .select('key, value')
         .in('key', ['brand_name', 'brand_subtitle', 'logo_url', 'role_permissions'])
@@ -107,25 +159,21 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
         if (map.brand_subtitle) setBrandSubtitle(map.brand_subtitle)
         if (map.logo_url) setLogoUrl(map.logo_url)
 
-        // Load user role
         const { data: { user } } = await supabase.auth.getUser()
         if (user) {
           const { data: profile } = await supabase.from('profiles')
             .select('role').eq('id', user.id).single()
           const role = profile?.role || 'staff'
-          // Normalize legacy manager role
           const normalizedRole = role === 'manager' ? 'admin' : role
           setUserRole(normalizedRole)
 
-          // Superadmin sees everything
           if (normalizedRole === 'superadmin') {
             const allPerms: Record<string, boolean> = {}
-            NAV_GROUPS.forEach(g => g.items.forEach(item => {
+            STORE_GROUPS.forEach(g => g.items.forEach(item => {
               if (item.permission) allPerms[item.permission] = true
             }))
             setPermissions(allPerms)
           } else {
-            // Load saved permissions or fall back to defaults
             if (map.role_permissions) {
               try {
                 const saved = JSON.parse(map.role_permissions)
@@ -158,6 +206,8 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
     router.push('/login')
   }
 
+  const groups = mode === 'catalogue' ? CATALOGUE_GROUPS : STORE_GROUPS
+
   const NavContent = () => (
     <div className="flex flex-col h-full">
       {/* Brand header */}
@@ -173,7 +223,35 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
         )}
         <div className="min-w-0">
           <p className="text-white text-sm font-semibold leading-tight truncate">{brandName}</p>
-          <p className="text-xs truncate" style={{ color: 'rgba(255,255,255,0.4)' }}>{brandSubtitle}</p>
+          <p className="text-xs truncate" style={{ color: 'rgba(255,255,255,0.4)' }}>
+            {mode === 'catalogue' ? 'Catalogue App' : brandSubtitle}
+          </p>
+        </div>
+      </div>
+
+      {/* ── Mode switch ── */}
+      <div className="px-3 py-3 border-b border-white/10 flex-shrink-0">
+        <div className="flex rounded-lg overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
+          <button
+            onClick={() => switchMode('store')}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium transition-all"
+            style={{
+              background: mode === 'store' ? 'var(--crimson)' : 'transparent',
+              color: mode === 'store' ? '#fff' : 'rgba(255,255,255,0.5)',
+            }}>
+            <ShoppingBag size={12} />
+            Store
+          </button>
+          <button
+            onClick={() => switchMode('catalogue')}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium transition-all"
+            style={{
+              background: mode === 'catalogue' ? '#C9A84C' : 'transparent',
+              color: mode === 'catalogue' ? '#fff' : 'rgba(255,255,255,0.5)',
+            }}>
+            <Smartphone size={12} />
+            Catalogue
+          </button>
         </div>
       </div>
 
@@ -191,14 +269,13 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
 
       {/* Nav groups */}
       <nav className="flex-1 py-1 overflow-y-auto">
-        {NAV_GROUPS.map(group => {
+        {groups.map(group => {
           const visibleItems = group.items.filter(item => canSee(item.permission))
           if (visibleItems.length === 0) return null
           const isCollapsed = collapsedGroups[group.label]
 
           return (
             <div key={group.label} className="mb-1">
-              {/* Group label — clickable to collapse */}
               <button type="button"
                 onClick={() => toggleGroup(group.label)}
                 className="w-full flex items-center justify-between px-4 py-1.5 text-left"
@@ -210,13 +287,14 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
                 }
               </button>
 
-              {!isCollapsed && visibleItems.map(({ label, href, icon: Icon, permission }) => {
+              {!isCollapsed && visibleItems.map(({ label, href, icon: Icon }) => {
                 const active = pathname === href ||
                   (href !== '/products' && href !== '/dashboard' && pathname.startsWith(href))
+                const isGold = mode === 'catalogue' && (href === '/catalogue-app' || href === '/catalogue-leads')
                 return (
                   <Link key={href} href={href} onClick={() => setOpen(false)}
                     className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg transition-all text-sm mb-0.5 ${active ? 'text-white' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
-                    style={{ background: active ? 'var(--crimson, #8B1A2B)' : 'transparent' }}>
+                    style={{ background: active ? (isGold ? '#C9A84C' : 'var(--crimson, #8B1A2B)') : 'transparent' }}>
                     <Icon size={15} className="flex-shrink-0" />
                     <span className="flex-1 truncate">{label}</span>
                     {label === 'Notifications' && unreadCount && unreadCount > 0 ? (
@@ -247,7 +325,6 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
 
   return (
     <>
-      {/* Mobile hamburger — larger tap target */}
       <button type="button"
         className="fixed top-2.5 left-3 z-50 md:hidden flex items-center justify-center rounded-lg shadow-md"
         style={{ background: '#1A1A1A', color: 'white', width: 40, height: 40 }}
@@ -256,20 +333,17 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
         {open ? <X size={18} /> : <Menu size={18} />}
       </button>
 
-      {/* Mobile overlay */}
       {open && (
         <div className="fixed inset-0 z-40 md:hidden"
           onClick={() => setOpen(false)}
           style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(2px)' }} />
       )}
 
-      {/* Mobile drawer */}
       <div className={`fixed left-0 top-0 bottom-0 z-40 w-60 md:hidden transition-transform duration-300 ${open ? 'translate-x-0' : '-translate-x-full'}`}
         style={{ background: '#1A1A1A' }}>
         <NavContent />
       </div>
 
-      {/* Desktop sidebar */}
       <div className="hidden md:flex flex-col w-56 flex-shrink-0 h-screen sticky top-0"
         style={{ background: '#1A1A1A' }}>
         <NavContent />

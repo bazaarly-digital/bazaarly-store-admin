@@ -65,6 +65,8 @@ function MobileTopBar({ unreadCount }: { unreadCount: number }) {
     : pathname.startsWith('/weavers') ? 'Weavers'
     : pathname.startsWith('/fabric-guide') ? 'Fabric Guide'
     : pathname.startsWith('/flash-sales') ? 'Flash Sales'
+    : pathname.startsWith('/catalogue-app') ? 'Catalogue App'
+    : pathname.startsWith('/catalogue-leads') ? 'Catalogue Enquiries'
     : 'Admin Panel'
   return (
     <div className="md:hidden h-14 flex items-center pl-14 pr-4 border-b sticky top-0 z-30 bg-white shadow-sm"
