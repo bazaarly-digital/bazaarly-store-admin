@@ -184,6 +184,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
       is_featured: form.is_featured,
       is_bestseller: form.is_bestseller,
       blouse_included: form.blouse_included,
+      show_in_catalogue: form.show_in_catalogue ?? true,
       care_instructions: form.care_instructions,
       video_url: videoUrl || null,
       updated_at: new Date().toISOString(),
@@ -283,7 +284,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
               <input className="input" value={form.care_instructions || ''} onChange={e => setForm((p: any) => ({ ...p, care_instructions: e.target.value }))} />
             </F>
             <div className="flex flex-wrap gap-4 col-span-2 pt-2">
-              {[['is_active','Published'],['is_featured','Featured'],['is_bestseller','Bestseller'],['blouse_included','Blouse Included']].map(([k, l]) => (
+              {[['is_active','Published'],['is_featured','Featured'],['is_bestseller','Bestseller'],['blouse_included','Blouse Included'],['show_in_catalogue','Swipe Catalogue 🥻']].map(([k, l]) => (
                 <label key={k} className="flex items-center gap-2 text-sm cursor-pointer">
                   <input type="checkbox" checked={!!form[k]} onChange={e => setForm((p: any) => ({ ...p, [k]: e.target.checked }))} className="w-4 h-4" style={{ accentColor: 'var(--crimson)' }} />
                   {l}

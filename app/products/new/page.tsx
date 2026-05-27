@@ -29,7 +29,7 @@ export default function NewProductPage() {
   const [selectedOccasions, setSelectedOccasions] = useState<string[]>([])
   const [fabrics, setFabrics] = useState<string[]>(['Silk','Cotton','Georgette','Chiffon','Linen','Organza','Net','Crepe','Tussar','Chanderi','Satin','Velvet','Khadi','Viscose'])
   const [weaveTypes, setWeaveTypes] = useState<string[]>(['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom'])
-  const [form, setForm] = useState({ name: '', slug: '', description: '', fabric: '', weaveType: '', originRegion: '', careInstructions: 'Dry clean only', blouseIncluded: false, length: '5.5', weightGrams: '', categoryId: '', originalPrice: '', salePrice: '', discountPercent: '', gstRate: '5', isFeatured: false, isBestseller: false, isActive: true })
+  const [form, setForm] = useState({ name: '', slug: '', description: '', fabric: '', weaveType: '', originRegion: '', careInstructions: 'Dry clean only', blouseIncluded: false, length: '5.5', weightGrams: '', categoryId: '', originalPrice: '', salePrice: '', discountPercent: '', gstRate: '5', isFeatured: false, isBestseller: false, isActive: true, showInCatalogue: true })
   const [cloudName, setCloudName] = useState<string>('')
 
   useEffect(() => {
@@ -122,6 +122,7 @@ export default function NewProductPage() {
         discount_percent: form.discountPercent ? Number(form.discountPercent) : null,
         gst_rate: Number(form.gstRate), is_featured: form.isFeatured,
         is_bestseller: form.isBestseller, is_active: form.isActive,
+        show_in_catalogue: form.showInCatalogue,
       }
 
       const imagesData = images.map((img, i) => ({
@@ -204,7 +205,7 @@ export default function NewProductPage() {
                   </div>
                 </div>
                 <div className="col-span-2 flex gap-4 flex-wrap">
-                  {[['blouseIncluded','Blouse Piece Included'],['isFeatured','Featured Product'],['isBestseller','Mark as Bestseller'],['isActive','Published (Visible on store)']].map(([key, label]) => (
+                  {[['blouseIncluded','Blouse Piece Included'],['isFeatured','Featured Product'],['isBestseller','Mark as Bestseller'],['isActive','Published (Visible on store)'],['showInCatalogue','Show in Swipe Catalogue 🥻']].map(([key, label]) => (
                     <label key={key} className="flex items-center gap-2 cursor-pointer text-sm">
                       <input type="checkbox" checked={(form as any)[key]} onChange={e => setForm(p => ({ ...p, [key]: e.target.checked }))} className="w-4 h-4" style={{ accentColor: 'var(--crimson)' }} />
                       {label}
