@@ -255,6 +255,23 @@ const CONFIG_GROUPS = [
     { key: 'low_stock_threshold',  label: 'Low Stock Alert Threshold' },
     { key: 'default_gst_rate',     label: 'Default GST Rate (%)' },
   ]},
+  { title: 'Catalogue UI Text', keys: [
+    { key: 'catalogue_meta_title',           label: 'Page Title Suffix (e.g. Swipe & Discover)' },
+    { key: 'catalogue_meta_description',     label: 'Page Meta Description' },
+    { key: 'catalogue_cta_book_call',        label: 'CTA Button Label (e.g. Book a Call on WhatsApp)' },
+    { key: 'catalogue_cta_opening_wa',       label: 'CTA Loading Text (e.g. Opening WhatsApp…)' },
+    { key: 'catalogue_capture_title',        label: 'Phone Capture Sheet Title (e.g. Almost there!)' },
+    { key: 'catalogue_capture_subtitle',     label: 'Phone Capture Sheet Subtitle' },
+    { key: 'catalogue_capture_privacy',      label: 'Phone Capture Privacy Note' },
+    { key: 'catalogue_occasion_eyebrow',     label: 'Occasion Screen Eyebrow (e.g. Curated for you)' },
+    { key: 'catalogue_occasion_heading',     label: 'Occasion Screen Heading (e.g. What are you shopping for?)' },
+    { key: 'catalogue_occasion_subtext',     label: 'Occasion Screen Subtext' },
+    { key: 'catalogue_occasion_browse_all',  label: 'Browse All Sarees Link Text' },
+    { key: 'catalogue_wishlist_title',       label: 'Wishlist Screen Title (e.g. Your Shortlist)' },
+    { key: 'catalogue_wishlist_empty_title', label: 'Wishlist Empty State Title' },
+    { key: 'catalogue_wishlist_empty_body',  label: 'Wishlist Empty State Body' },
+    { key: 'catalogue_wa_message_template',  label: 'WhatsApp Message Template (use {greeting} {occLine} {list} {total})' },
+  ]},
 ]
 
 // ─────────────────────────────────────────────────────────────
