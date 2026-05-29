@@ -43,7 +43,12 @@ export async function POST(request: Request) {
   if (!profile || !allowed.includes(profile.role))
     return NextResponse.json({ error: 'Access denied' }, { status: 403 })
 
-  const { table, op, payload, match } = await request.json()
+  let table: string, op: string, payload: any, match: any
+  try {
+    ;({ table, op, payload, match } = await request.json())
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  }
 
   if (!ALLOWED_TABLES.includes(table))
     return NextResponse.json({ error: 'Table not allowed: ' + table }, { status: 400 })

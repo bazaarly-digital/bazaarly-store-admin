@@ -29,9 +29,19 @@ export async function POST(request: Request) {
     if (!orderId || !fields)
       return NextResponse.json({ error: 'Missing orderId or fields' }, { status: 400 })
 
+    // Whitelist allowed fields — prevents privilege escalation via arbitrary column updates
+    // e.g. a staff member posting { payment_status: 'paid' } or { user_id: 'attacker' }
+    const ALLOWED_FIELDS = ['status', 'tracking_id', 'courier_name', 'notes', 'whatsapp_sent', 'return_reason', 'return_requested_at']
+    const safeFields: Record<string, any> = {}
+    for (const key of ALLOWED_FIELDS) {
+      if (key in fields) safeFields[key] = fields[key]
+    }
+    if (Object.keys(safeFields).length === 0)
+      return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 })
+
     const { error } = await supabase
       .from('orders')
-      .update({ ...fields, updated_at: new Date().toISOString() })
+      .update({ ...safeFields, updated_at: new Date().toISOString() })
       .eq('id', orderId)
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })

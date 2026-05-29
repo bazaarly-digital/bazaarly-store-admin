@@ -54,6 +54,9 @@ export default function CatalogueLeadsPage() {
 
   useEffect(() => { load(1, '') }, [load])
 
+  // Cleanup debounce timer on unmount to prevent setState on unmounted component
+  useEffect(() => { return () => { if (debounce.current) clearTimeout(debounce.current) } }, [])
+
   const handleSearch = (v: string) => {
     setSearch(v)
     if (debounce.current) clearTimeout(debounce.current)
