@@ -180,15 +180,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       // Also send WhatsApp when shipped (if opted in)
       if (status === 'shipped' && trackingId && order.profiles?.whatsapp_opted_in && !waNotified) {
         try {
-          // FIX (BUG-2): /api/whatsapp requires Authorization: Bearer token.
-          // No auth header was sent → every WhatsApp call returned 401 silently.
-          // catch {} swallowed the error so the notification never fired.
-          const { data: { session: waSession } } = await supabase.auth.getSession()
+          // Use refreshSession() not getSession() — getSession() reads from localStorage
+          // and may return a stale/expired token that gets silently rejected by /api/whatsapp
+          const { data: waRefreshed } = await supabase.auth.refreshSession()
           await fetch('/api/whatsapp', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${waSession?.access_token || ''}`,
+              'Authorization': `Bearer ${waRefreshed?.session?.access_token || ''}`,
             },
             body: JSON.stringify({ orderId: params.id, phone: order.profiles?.phone, orderNumber: order.order_number || order.id.slice(0,8).toUpperCase(), trackingId, courierName })
           })
