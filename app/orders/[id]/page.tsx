@@ -285,7 +285,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                       <input className="input" value={trackingId} onChange={e => setTrackingId(e.target.value)} placeholder="AWB number" />
                     </div>
                   </div>
-                  {status === 'shipped' && trackingId && !waNotified && order.profiles?.whatsapp_opted_in && process.env.NEXT_PUBLIC_WHATSAPP && (
+                  {status === 'shipped' && trackingId && !waNotified && order.profiles?.whatsapp_opted_in && (
                     <p className="text-xs mt-3 p-2 bg-green-50 border border-green-200 rounded text-green-700">
                       ✓ WhatsApp notification will be sent to {order.profiles?.phone} when you save.
                     </p>

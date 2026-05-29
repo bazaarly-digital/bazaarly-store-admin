@@ -74,11 +74,6 @@ export default function NotificationsPage() {
     setMarking(true)
     const unread = notifications.filter(n => !n.is_read)
     if (unread.length === 0) { setMarking(false); return }
-    // FIX: replaced N individual adminWrite calls with a single batch update.
-    // Old approach fired one API request per notification — with 50 unread notifications
-    // that was 50 sequential round trips. Now we use a single UPDATE with .eq('is_read', false).
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setMarking(false); return }
     await supabase
       .from('admin_notifications')
       .update({ is_read: true })
@@ -96,14 +91,15 @@ export default function NotificationsPage() {
       confirmLabel: 'Clear All',
       danger: true,
     })
-    if (!ok) return
-    // Delete without the fake UUID hack
-    // Delete all notifications up to this point in time
-    // Server route handles bulk delete
-    const res = await fetch('/api/clear-notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
-    if (!res.ok) { toast.error('Failed to clear notifications'); return }
-    setNotifications([])
-    toast.success('All notifications cleared')
+    if (!ok) { setClearing(false); return }
+    try {
+      const res = await fetch('/api/clear-notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+      if (!res.ok) { toast.error('Failed to clear notifications'); return }
+      setNotifications([])
+      toast.success('All notifications cleared')
+    } finally {
+      setClearing(false)
+    }
   }
 
   const unreadCount = notifications.filter(n => !n.is_read).length

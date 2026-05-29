@@ -124,13 +124,20 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
   const [permissions, setPermissions] = useState<Record<string, boolean>>(DEFAULT_PERMS.staff)
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   // Mode: 'store' = regular admin, 'catalogue' = catalogue app view
-  const [mode, setMode] = useState<'store' | 'catalogue'>(() => {
-    if (typeof window !== 'undefined') {
-      if (CATALOGUE_PATHS.some(p => window.location.pathname.startsWith(p))) return 'catalogue'
-      return (localStorage.getItem('admin_mode') as 'store' | 'catalogue') || 'store'
+  // Always initialise as 'store' to avoid SSR/hydration mismatch.
+  // After mount we read localStorage and correct if needed.
+  const [mode, setMode] = useState<'store' | 'catalogue'>('store')
+
+  // Sync mode from localStorage on first client render only
+  useEffect(() => {
+    if (CATALOGUE_PATHS.some(p => window.location.pathname.startsWith(p))) {
+      setMode('catalogue')
+    } else {
+      const saved = localStorage.getItem('admin_mode') as 'store' | 'catalogue' | null
+      if (saved === 'catalogue') setMode('catalogue')
     }
-    return 'store'
-  })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Auto-switch when navigating to catalogue pages
   useEffect(() => {

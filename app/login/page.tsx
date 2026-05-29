@@ -32,7 +32,16 @@ export default function AdminLoginPage() {
     e.preventDefault()
     setLoading(true)
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) { toast.error(error.message); setLoading(false); return }
+    if (error) {
+      // Supabase returns a generic error but middleware may have blocked with 429 before this
+      // Check if the error message indicates rate limiting
+      if (error.message?.includes('rate') || error.status === 429) {
+        toast.error('Too many login attempts. Please wait 15 minutes before trying again.')
+      } else {
+        toast.error(error.message)
+      }
+      setLoading(false); return
+    }
 
     const { data: profile } = await supabase.from('profiles')
       .select('role, is_blocked')

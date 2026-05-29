@@ -134,7 +134,8 @@ export default function StockPage() {
     if (csvPreview.length === 0) return
     setSaving(true)
     let updated = 0, notFound = 0
-    const updates: Promise<void>[] = []
+    // Collect all updates in a single array and send as ONE batch request
+    const batchUpdates: { variantId: string; newStock: number }[] = []
     for (const row of csvPreview) {
       const product = products.find(p =>
         p.name.toLowerCase().includes(row.name.toLowerCase()) ||
@@ -145,35 +146,28 @@ export default function StockPage() {
         const variant = product.variants.find(v =>
           v.colour.toLowerCase().includes(row.colour.toLowerCase())
         )
-        if (variant) {
-          updates.push(
-            Promise.resolve(
-              fetch('/api/save-stock', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ updates: [{ variantId: variant.id, newStock: row.stock }] }),
-          })
-            ).then(() => { updated++ })
-          )
-        } else { notFound++ }
+        if (variant) { batchUpdates.push({ variantId: variant.id, newStock: row.stock }); updated++ }
+        else { notFound++ }
       } else {
         const perVariant = Math.floor(row.stock / Math.max(1, product.variants.length))
-        product.variants.forEach(v => {
-          updates.push(
-            Promise.resolve(
-              fetch('/api/save-stock', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ updates: [{ variantId: v.id, newStock: perVariant }] }),
-              })
-            ).then(() => {})
-          )
-        })
+        product.variants.forEach(v => batchUpdates.push({ variantId: v.id, newStock: perVariant }))
         updated++
       }
     }
-    await Promise.all(updates)
-    toast.success(`Updated ${updated} products${notFound > 0 ? ` · ${notFound} not found` : ''}`)
+    if (batchUpdates.length > 0) {
+      try {
+        const res = await fetch('/api/save-stock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ updates: batchUpdates }),
+        })
+        const data = await res.json()
+        if (!res.ok || !data.ok) toast.error(`Some updates failed`)
+        else toast.success(`Updated ${updated} products${notFound > 0 ? ` · ${notFound} not found` : ''}`)
+      } catch { toast.error('Batch update failed') }
+    } else {
+      toast.error(`No matching products found${notFound > 0 ? ` (${notFound} rows had no match)` : ''}`)
+    }
     setCsvPreview([])
     if (fileRef.current) fileRef.current.value = ''
     loadProducts()

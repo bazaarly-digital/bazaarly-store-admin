@@ -17,7 +17,14 @@ export default function CatalogueLeadsPage() {
   const [page,    setPage]    = useState(1)
   const [search,  setSearch]  = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [waTemplate, setWaTemplate] = useState('')
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    // Load WA message template from site_config
+    supabase.from('site_config').select('value').eq('key', 'catalogue_wa_message_template').maybeSingle()
+      .then(({ data }) => { if (data?.value) setWaTemplate(data.value) })
+  }, [])
 
   const load = useCallback(async (p: number, q: string) => {
     setLoading(true)
@@ -57,11 +64,23 @@ export default function CatalogueLeadsPage() {
   const goPage = (p: number) => { setPage(p); load(p, search) }
 
   const buildWA = (row: any) => {
-    const items  = Array.isArray(row.wishlist) ? row.wishlist : []
-    const rowTotal  = items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
-    const list   = items.map((it: any, i: number) => `${i+1}. ${it.name} — ${fmt(it.salePrice ?? it.originalPrice)}`).join('\n')
-    const msg    = `Hi ${row.name}, thanks for browsing our catalogue! You shortlisted:\n\n${list}\n\nTotal: ${fmt(rowTotal)}\n\nWould you like to schedule a video call to see these in detail?`
-    return `https://wa.me/${row.phone}?text=${encodeURIComponent(msg)}`
+    const items    = Array.isArray(row.wishlist) ? row.wishlist : []
+    const rowTotal = items.reduce((s: number, it: any) => s + (it.salePrice ?? it.originalPrice ?? 0), 0)
+    const list     = items.map((it: any, i: number) => `${i+1}. ${it.name} — ${fmt(it.salePrice ?? it.originalPrice)}`).join('\n')
+    // Use the admin-configured template if available, otherwise fall back to default
+    let msg: string
+    if (waTemplate) {
+      msg = waTemplate
+        .replace('{greeting}', `Hi ${row.name}`)
+        .replace('{occLine}', row.occasion ? `Shopping for: ${row.occasion}` : '')
+        .replace('{list}', list)
+        .replace('{total}', fmt(rowTotal))
+    } else {
+      msg = `Hi ${row.name}, thanks for browsing our catalogue! You shortlisted:\n\n${list}\n\nTotal: ${fmt(rowTotal)}\n\nWould you like to schedule a video call to see these in detail?`
+    }
+    const rawDigits = String(row.phone || '').replace(/\D/g, '')
+    const waPhone   = rawDigits.startsWith('91') ? rawDigits : `91${rawDigits}`
+    return `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
   }
 
   return (
