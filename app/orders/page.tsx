@@ -63,21 +63,25 @@ export default function OrdersPage() {
       // in .or() is not supported by Supabase. For name/email search, we do a
       // two-step: first find matching profile IDs, then filter orders.
       if (s.trim()) {
-        // Check if it looks like an order number search
-        if (s.trim().startsWith('#') || /^[A-Z0-9\-]+$/i.test(s.trim())) {
-          const term = s.replace('#', '').trim()
+        // Strip characters that have special meaning in PostgREST filters (,()*%\)
+        const safe = s.replace(/[,()*%\\]/g, ' ').trim()
+        // Treat as an order-number search only if it starts with '#' or contains a digit.
+        // A purely alphabetic term (e.g. "Priya") is a customer name, not an order number.
+        const looksLikeOrderNumber = safe.startsWith('#') || (/\d/.test(safe) && /^[#A-Z0-9\- ]+$/i.test(safe))
+        if (looksLikeOrderNumber) {
+          const term = safe.replace('#', '').trim()
           q = q.ilike('order_number', `%${term}%`)
         } else {
-          // Name/email search: find profiles first
+          // Name/email/phone search: find matching profiles first, then filter orders
           const { data: profiles } = await supabase
             .from('profiles')
             .select('id')
-            .or(`full_name.ilike.%${s}%,email.ilike.%${s}%,phone.ilike.%${s}%`)
+            .or(`full_name.ilike.%${safe}%,email.ilike.%${safe}%,phone.ilike.%${safe}%`)
             .limit(100)
           const ids = (profiles || []).map((p: any) => p.id)
           if (ids.length === 0) {
-            // No matching profiles — try order_number too
-            q = q.ilike('order_number', `%${s}%`)
+            // No matching profiles — fall back to order_number
+            q = q.ilike('order_number', `%${safe}%`)
           } else {
             q = q.in('user_id', ids)
           }

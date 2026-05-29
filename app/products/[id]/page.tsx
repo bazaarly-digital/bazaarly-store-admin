@@ -76,7 +76,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
     if (file.size > 50 * 1024 * 1024) { toast.error('Video must be under 50MB'); return }
     setUploadingVideo(true)
     try {
-      const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').single()
+      const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').maybeSingle()
       if (!cfg?.value) { toast.error('Set Cloudinary Cloud Name in Config first'); setUploadingVideo(false); return }
       const fd = new FormData()
       fd.append('file', file)
@@ -97,7 +97,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
     if (file.size > 5 * 1024 * 1024) { toast.error('File too large. Maximum size is 5MB.'); return }
     setUploading(true)
     try {
-      const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').single()
+      const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').maybeSingle()
       if (!cfg?.value) { toast.error('Set Cloudinary Cloud Name in Config first'); setUploading(false); return }
       const fd = new FormData()
       fd.append('file', file)
@@ -416,7 +416,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
                           onChange={async e => {
                             const file = e.target.files?.[0]
                             if (!file) return
-                            const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').single()
+                            const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').maybeSingle()
                             if (!cfg?.value) return
                             const fd = new FormData()
                             fd.append('file', file); fd.append('upload_preset', 'skss_products'); fd.append('folder', 'skss/variants')

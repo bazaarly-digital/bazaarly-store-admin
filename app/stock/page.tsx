@@ -14,6 +14,31 @@ interface ProductStock {
   totalStock: number; variants: VariantStock[]; expanded: boolean
 }
 
+// Parse a single CSV line, respecting double-quoted fields that may contain commas.
+// e.g. `"Banarasi, Red",Maroon,12` -> ['Banarasi, Red', 'Maroon', '12']
+function parseCsvLine(line: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++ }  // escaped quote
+        else inQuotes = false
+      } else cur += ch
+    } else {
+      if (ch === '"') inQuotes = true
+      else if (ch === ',') { out.push(cur.trim()); cur = '' }
+      else cur += ch
+    }
+  }
+  out.push(cur.trim())
+  return out
+}
+
+const normName = (s: string) => (s || '').toLowerCase().trim().replace(/\s+/g, ' ')
+
 export default function StockPage() {
   const [products, setProducts] = useState<ProductStock[]>([])
   const [loading, setLoading]   = useState(true)
@@ -110,7 +135,7 @@ export default function StockPage() {
       const text = e.target?.result as string
       const lines = text.trim().split('\n')
       if (lines.length < 2) { toast.error('CSV appears empty'); return }
-      const headers = lines[0].toLowerCase().split(',').map(h => h.trim().replace(/"/g, ''))
+      const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/"/g, ''))
       const nameIdx   = headers.findIndex(h => h.includes('name') || h.includes('product'))
       const colourIdx = headers.findIndex(h => h.includes('colour') || h.includes('color') || h.includes('variant'))
       const stockIdx  = headers.findIndex(h => h.includes('stock') || h.includes('qty'))
@@ -119,8 +144,8 @@ export default function StockPage() {
       }
       const parsed = lines.slice(1)
         .map(line => {
-          const cols = line.split(',').map(c => c.trim().replace(/"/g, ''))
-          const stock = parseInt(cols[stockIdx])
+          const cols = parseCsvLine(line)
+          const stock = parseInt(cols[stockIdx], 10)
           return { name: cols[nameIdx], colour: colourIdx !== -1 ? cols[colourIdx] : '', stock }
         })
         .filter(r => r.name && !isNaN(r.stock) && r.stock >= 0)
@@ -133,19 +158,27 @@ export default function StockPage() {
   const applyCSV = async () => {
     if (csvPreview.length === 0) return
     setSaving(true)
-    let updated = 0, notFound = 0
+    let updated = 0, notFound = 0, ambiguous = 0
     // Collect all updates in a single array and send as ONE batch request
     const batchUpdates: { variantId: string; newStock: number }[] = []
     for (const row of csvPreview) {
-      const product = products.find(p =>
-        p.name.toLowerCase().includes(row.name.toLowerCase()) ||
-        row.name.toLowerCase().includes(p.name.toLowerCase())
-      )
-      if (!product) { notFound++; continue }
+      const rn = normName(row.name)
+      // Prefer an exact name match; only fall back to a "contains" match if it's unambiguous.
+      let candidates = products.filter(p => normName(p.name) === rn)
+      if (candidates.length === 0) {
+        candidates = products.filter(p => normName(p.name).includes(rn) || rn.includes(normName(p.name)))
+      }
+      if (candidates.length === 0) { notFound++; continue }
+      if (candidates.length > 1) { ambiguous++; continue }  // don't guess — skip ambiguous rows
+      const product = candidates[0]
+
       if (row.colour) {
-        const variant = product.variants.find(v =>
-          v.colour.toLowerCase().includes(row.colour.toLowerCase())
-        )
+        const rc = normName(row.colour)
+        let variant = product.variants.find(v => normName(v.colour) === rc)
+        if (!variant) {
+          const vc = product.variants.filter(v => normName(v.colour).includes(rc))
+          variant = vc.length === 1 ? vc[0] : undefined
+        }
         if (variant) { batchUpdates.push({ variantId: variant.id, newStock: row.stock }); updated++ }
         else { notFound++ }
       } else {
@@ -163,10 +196,10 @@ export default function StockPage() {
         })
         const data = await res.json()
         if (!res.ok || !data.ok) toast.error(`Some updates failed`)
-        else toast.success(`Updated ${updated} products${notFound > 0 ? ` · ${notFound} not found` : ''}`)
+        else toast.success(`Updated ${updated} product${updated !== 1 ? 's' : ''}${notFound > 0 ? ` · ${notFound} not found` : ''}${ambiguous > 0 ? ` · ${ambiguous} skipped (ambiguous name)` : ''}`)
       } catch { toast.error('Batch update failed') }
     } else {
-      toast.error(`No matching products found${notFound > 0 ? ` (${notFound} rows had no match)` : ''}`)
+      toast.error(`No matching products found${notFound > 0 ? ` (${notFound} rows had no match)` : ''}${ambiguous > 0 ? ` · ${ambiguous} ambiguous` : ''}`)
     }
     setCsvPreview([])
     if (fileRef.current) fileRef.current.value = ''

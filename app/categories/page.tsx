@@ -2,7 +2,7 @@
 import { useEffect, useState, useRef } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
-import { Plus, Edit, Trash2, Upload, X, GripVertical, AlertTriangle } from 'lucide-react'
+import { Plus, Edit, Trash2, Upload, X, GripVertical } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { adminWrite } from '@/lib/admin-write'
 import Image from 'next/image'
@@ -120,7 +120,7 @@ export default function CategoriesPage() {
     if (file.size > 5 * 1024 * 1024) { toast.error('Image must be under 5MB'); return }
     setUploading(true)
     try {
-      const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').single()
+      const { data: cfg } = await supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').maybeSingle()
       if (!cfg?.value) { toast.error('Set Cloudinary Cloud Name in Config first'); setUploading(false); return }
       const fd = new FormData()
       fd.append('file', file)

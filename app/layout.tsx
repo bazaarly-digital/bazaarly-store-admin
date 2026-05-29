@@ -9,7 +9,7 @@ async function getBrandName(): Promise<string> {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
-    const { data } = await supabase.from('site_config').select('value').eq('key', 'brand_name').single()
+    const { data } = await supabase.from('site_config').select('value').eq('key', 'brand_name').maybeSingle()
     return data?.value || 'SKSS'
   } catch { return 'SKSS' }
 }

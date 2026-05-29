@@ -69,7 +69,7 @@ export default function BulkProductPage() {
   const update = (id: string, field: keyof BulkProduct, value: any) =>
     setRows(prev => prev.map(r => r.id === id ? { ...r, [field]: value, error: '' } : r))
 
-  const uploadImage = async (rowId: string, file: File): Promise<string> => {
+  const uploadImage = async (_rowId: string, file: File): Promise<string> => {
     if (!cloudName) { toast.error('Set Cloudinary Cloud Name in Config first'); return '' }
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
     if (!allowed.includes(file.type)) { toast.error('Use JPEG, PNG or WebP only'); return '' }

@@ -38,7 +38,9 @@ export default function CatalogueLeadsPage() {
         .range(from, to)
 
       if (q.trim()) {
-        query = query.or(`name.ilike.%${q}%,phone.ilike.%${q}%`)
+        // Strip characters that have special meaning in PostgREST filters (,()*%\)
+        const safe = q.replace(/[,()*%\\]/g, ' ').trim()
+        if (safe) query = query.or(`name.ilike.%${safe}%,phone.ilike.%${safe}%`)
       }
 
       const { data, count, error } = await query

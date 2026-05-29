@@ -13,16 +13,16 @@ const ALLOWED_TABLES = [
   // Product & inventory
   'products', 'product_images', 'product_variants', 'categories', 'banners',
   // Commerce
-  'coupons', 'orders', 'restock_requests',
+  'coupons',
   // Content & config
-  'site_config', 'pages',
+  'site_config',
   // Users & admin
   'profiles', 'admin_notifications',
-  // Reviews & contact
-  'reviews', 'contact_messages',
+  // Reviews
+  'reviews',
   // Tier 2 new tables
   'occasions', 'fabric_guides', 'lookbook_photos', 'flash_sales',
-  'flash_sale_products', 'weavers', 'comparison_sessions',
+  'flash_sale_products', 'weavers',
 ]
 const ALLOWED_OPS = ['insert', 'update', 'delete', 'upsert']
 
@@ -61,6 +61,17 @@ export async function POST(request: Request) {
   if (staffRestrictedOps.includes(op) && adminOnlyTables.includes(table)) {
     if (!['admin', 'manager', 'superadmin'].includes(profile.role))
       return NextResponse.json({ error: 'Admin role required to delete' }, { status: 403 })
+  }
+
+  // site_config holds integrations and role permissions. Staff must not write it,
+  // and the role_permissions key may ONLY be changed via /api/save-permissions
+  // (superadmin-only) — otherwise this generic endpoint would be a privilege-escalation path.
+  if (table === 'site_config') {
+    if (!['admin', 'manager', 'superadmin'].includes(profile.role))
+      return NextResponse.json({ error: 'Admin role required to modify site config' }, { status: 403 })
+    const rows = Array.isArray(payload) ? payload : [payload]
+    if (rows.some((r: any) => r && r.key === 'role_permissions'))
+      return NextResponse.json({ error: 'role_permissions can only be changed from the Permissions page' }, { status: 403 })
   }
 
   // Profiles: only superadmin can block/unblock

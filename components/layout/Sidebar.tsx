@@ -9,7 +9,7 @@ import {
   Menu, X, BarChart2, PackagePlus, RefreshCcw, FileText, Star,
   ShieldCheck, ChevronDown, ChevronRight,
   Camera, Sparkles, BookOpen, UserCircle2, Zap,
-  Smartphone, PhoneCall, BarChart, ArrowLeftRight } from 'lucide-react'
+  Smartphone, PhoneCall, BarChart } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 

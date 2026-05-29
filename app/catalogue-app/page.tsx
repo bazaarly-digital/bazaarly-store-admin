@@ -73,7 +73,7 @@ export default function CatalogueAppPage() {
     { label: 'Total enquiries', value: stats.total,    icon: Users,       color: '#8B1A2B' },
     { label: 'Today',           value: stats.today,    icon: PhoneCall,   color: '#059669' },
     { label: 'This week',       value: stats.thisWeek, icon: TrendingUp,  color: '#1D4ED8' },
-    { label: 'Total wishlist value', value: fmt(stats.totalValue), icon: ShoppingBag, color: '#C9A84C', raw: true },
+    { label: 'Total wishlist value', value: fmt(stats.totalValue), icon: ShoppingBag, color: '#C9A84C' },
   ]
 
   return (
@@ -108,7 +108,7 @@ export default function CatalogueAppPage() {
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {statCards.map(({ label, value, icon: Icon, color, raw }) => (
+          {statCards.map(({ label, value, icon: Icon, color }) => (
             <div key={label} className="card p-5">
               <div className="flex items-start justify-between">
                 <div>

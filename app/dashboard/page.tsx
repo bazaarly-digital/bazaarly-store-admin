@@ -58,13 +58,17 @@ export default function DashboardPage() {
     setLoading(true)
     setError(null)
     try {
-      // Use UTC date to match DB timestamps
-      const todayUtc = new Date().toISOString().split('T')[0]
+      // Start of "today" in IST (UTC+5:30), expressed as a UTC ISO timestamp,
+      // so the count matches the store's local day rather than the UTC day.
+      const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
+      const nowIst = new Date(Date.now() + IST_OFFSET_MS)
+      const istMidnightUtc = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate()) - IST_OFFSET_MS)
+      const todayStart = istMidnightUtc.toISOString()
 
       const [ordersRes, todayRes, customersRes, pendingRes, shippedRes, deliveredRes, productsRes, recentRes, reviewsCountRes] =
         await Promise.all([
           supabase.from('orders').select('*', { count: 'exact', head: true }),
-          supabase.from('orders').select('*', { count: 'exact', head: true }).gte('created_at', todayUtc),
+          supabase.from('orders').select('*', { count: 'exact', head: true }).gte('created_at', todayStart),
           supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'customer'),
           supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'confirmed'),
           supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'shipped'),

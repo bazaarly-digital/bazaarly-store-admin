@@ -11,8 +11,6 @@ import toast from 'react-hot-toast'
 
 const formatPrice2 = (n: number) => '₹' + Number(n).toLocaleString('en-IN')
 
-const STATUSES = ['confirmed','shipped','delivered','cancelled','return_requested','return_approved','return_rejected','refunded']
-
 const STATUS_COLORS: Record<string, string> = {
   confirmed:        '#059669',
   shipped:          '#D97706',

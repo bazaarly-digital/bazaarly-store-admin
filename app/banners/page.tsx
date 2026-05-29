@@ -632,7 +632,7 @@ function SlideEditor({ slide, onUpdate, onClose, cloudName }: {
 
 // ─── BannerEditor ─────────────────────────────────────────────────────────────
 
-function BannerEditor({ initial, onSave, onCancel, displayOrder }: {
+function BannerEditor({ initial, onSave, onCancel }: {
   initial: BannerEditorState
   onSave: (b: BannerEditorState) => Promise<void>
   onCancel: () => void
@@ -647,7 +647,7 @@ function BannerEditor({ initial, onSave, onCancel, displayOrder }: {
   useEffect(() => { setState(initial); setEditingIdx(null) }, [initial])
 
   useEffect(() => {
-    supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').single()
+    supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').maybeSingle()
       .then(({ data }) => setCloudName(data?.value || null))
   }, [])
 

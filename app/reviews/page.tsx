@@ -99,8 +99,9 @@ export default function ReviewsPage() {
       danger: true,
     })
     if (!ok) return
+    setDeleting(id)
     const { ok: delOk, error: delErr } = await adminWrite('reviews', 'delete', undefined, { id })
-    if (!delOk) { toast.error('Failed to delete: ' + delErr); return }
+    if (!delOk) { toast.error('Failed to delete: ' + delErr); setDeleting(null); return }
     setReviews(prev => prev.filter(r => r.id !== id))
     setCounts(prev => ({
       ...prev,
@@ -113,6 +114,7 @@ export default function ReviewsPage() {
       if (prod?.id) syncProductRating(prod.id).catch(() => {})
     }
     toast.success('Review deleted')
+    setDeleting(null)
   }
 
   return (

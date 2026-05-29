@@ -28,7 +28,7 @@ export default function NewProductPage() {
   const [uploadingVariantIdx, setUploadingVariantIdx] = useState<number | null>(null)
   const [selectedOccasions, setSelectedOccasions] = useState<string[]>([])
   const [fabrics, setFabrics] = useState<string[]>(['Silk','Cotton','Georgette','Chiffon','Linen','Organza','Net','Crepe','Tussar','Chanderi','Satin','Velvet','Khadi','Viscose'])
-  const [weaveTypes, setWeaveTypes] = useState<string[]>(['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom'])
+  const weaveTypes = ['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom']
   const [form, setForm] = useState({ name: '', slug: '', description: '', fabric: '', weaveType: '', originRegion: '', careInstructions: 'Dry clean only', blouseIncluded: false, length: '5.5', weightGrams: '', categoryId: '', originalPrice: '', salePrice: '', discountPercent: '', gstRate: '5', isFeatured: false, isBestseller: false, isActive: true, showInCatalogue: true })
   const [cloudName, setCloudName] = useState<string>('')
 
@@ -125,7 +125,7 @@ export default function NewProductPage() {
         show_in_catalogue: form.showInCatalogue,
       }
 
-      const imagesData = images.map((img, i) => ({
+      const imagesData = images.map((img) => ({
         url: img.url, publicId: img.publicId, isPrimary: img.isPrimary,
       }))
 
