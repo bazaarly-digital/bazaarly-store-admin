@@ -80,6 +80,7 @@ const CATALOGUE_GROUPS = [
   {
     label: 'App Content',
     items: [
+      { label: 'Bulk Add',        href: '/catalogue-app/bulk',     icon: PackagePlus, permission: 'catalogue' },
       { label: 'Flash Sales',     href: '/flash-sales',            icon: Zap,         permission: 'coupons' },
       { label: 'Occasions',       href: '/occasions',              icon: Sparkles,    permission: 'banners' },
       { label: 'Products',        href: '/products',               icon: Package,     permission: 'products_view' },
