@@ -52,6 +52,10 @@ function safeRedirectPath(param: string | null, fallback: string): string {
 // ── Route → permission key mapping ───────────────────────────────────────────
 // Longer paths must come before shorter ones — matched by longest prefix
 const ROUTE_PERMISSIONS: Record<string, string> = {
+  // Catalogue app — admin/superadmin by default; staff only if a superadmin grants it
+  '/catalogue-app':    'catalogue',
+  '/catalogue-leads':  'catalogue',
+
   // Products — edit routes checked separately from view
   '/products/new':     'products_edit',
   '/products/bulk':    'products_edit',
@@ -93,6 +97,7 @@ const DEFAULT_ROLE_PERMS: Record<string, Record<string, boolean>> = {
     coupons: true, coupons_manage: false,
     returns: true,
     notifications: true,
+    catalogue: false,
     config: false, staff: false, permissions: false, reset: false,
   },
   admin: {
@@ -106,6 +111,7 @@ const DEFAULT_ROLE_PERMS: Record<string, Record<string, boolean>> = {
     coupons: true, coupons_manage: true,
     returns: true,
     notifications: true,
+    catalogue: true,
     config: true, staff: true, permissions: false, reset: false,
   },
 }

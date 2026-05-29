@@ -68,13 +68,13 @@ const CATALOGUE_GROUPS = [
   {
     label: 'Overview',
     items: [
-      { label: 'App Dashboard',   href: '/catalogue-app',          icon: BarChart,    permission: null },
+      { label: 'App Dashboard',   href: '/catalogue-app',          icon: BarChart,    permission: 'catalogue' },
     ]
   },
   {
     label: 'Leads',
     items: [
-      { label: 'Enquiries',       href: '/catalogue-leads',        icon: PhoneCall,   permission: null },
+      { label: 'Enquiries',       href: '/catalogue-leads',        icon: PhoneCall,   permission: 'catalogue' },
     ]
   },
   {
@@ -100,6 +100,7 @@ const DEFAULT_PERMS: Record<string, Record<string, boolean>> = {
     customers: true, reviews: true, coupons: true,
     banners: false, pages: false,
     notifications: true, staff: false, permissions: false, config: false, reset: false,
+    catalogue: false,
   },
   admin: {
     dashboard: true, orders_view: true, returns: true,
@@ -107,6 +108,7 @@ const DEFAULT_PERMS: Record<string, Record<string, boolean>> = {
     customers: true, reviews: true, coupons: true,
     banners: true, pages: true,
     notifications: true, staff: true, permissions: false, config: true, reset: false,
+    catalogue: true,
   },
 }
 
@@ -213,7 +215,7 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
     router.push('/login')
   }
 
-  const groups = mode === 'catalogue' ? CATALOGUE_GROUPS : STORE_GROUPS
+  const groups = (mode === 'catalogue' && canSee('catalogue')) ? CATALOGUE_GROUPS : STORE_GROUPS
 
   const NavContent = () => (
     <div className="flex flex-col h-full">
@@ -236,7 +238,8 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
         </div>
       </div>
 
-      {/* ── Mode switch ── */}
+      {/* ── Mode switch ── (hidden for users without catalogue access) */}
+      {canSee('catalogue') && (
       <div className="px-3 py-3 border-b border-white/10 flex-shrink-0">
         <div className="flex rounded-lg overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
           <button
@@ -261,6 +264,7 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
           </button>
         </div>
       </div>
+      )}
 
       {/* Role badge */}
       <div className="px-4 py-2 flex-shrink-0">

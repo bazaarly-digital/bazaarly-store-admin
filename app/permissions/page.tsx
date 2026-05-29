@@ -16,6 +16,7 @@ const FEATURES = [
   { key: 'stock',       label: 'Stock Management',   desc: 'Update product stock levels', group: 'Products' },
   { key: 'customers',   label: 'View Customers',     desc: 'See customer list and details', group: 'Customers' },
   { key: 'customers_block', label: 'Block Customers',desc: 'Block/unblock customer accounts', group: 'Customers' },
+  { key: 'catalogue',   label: 'Catalogue & Enquiries', desc: 'Open the catalogue app and view customer enquiries (names + phone numbers)', group: 'Catalogue' },
   { key: 'reviews',     label: 'Manage Reviews',     desc: 'Approve and delete customer reviews', group: 'Content' },
   { key: 'banners',     label: 'Manage Banners',     desc: 'Edit homepage hero banners', group: 'Content' },
   { key: 'categories',  label: 'Manage Categories',  desc: 'Add and edit product categories', group: 'Content' },
@@ -30,7 +31,7 @@ const FEATURES = [
   { key: 'reset',       label: 'Reset Data',         desc: 'Reset stock or delete test orders', group: 'Settings' },
 ]
 
-const GROUPS = ['Core', 'Orders', 'Products', 'Customers', 'Content', 'Marketing', 'Settings']
+const GROUPS = ['Core', 'Orders', 'Products', 'Customers', 'Catalogue', 'Content', 'Marketing', 'Settings']
 
 // Default permissions for each role — must match DEFAULT_ROLE_PERMS in middleware.ts
 const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
@@ -40,6 +41,7 @@ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
     products_view: true, products_edit: true, products_delete: false,
     stock: true,
     customers: true, customers_block: false,
+    catalogue: false,
     reviews: true,
     banners: false, categories: false, pages: false,
     coupons: true, coupons_manage: false,
@@ -53,6 +55,7 @@ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
     products_view: true, products_edit: true, products_delete: true,
     stock: true,
     customers: true, customers_block: true,
+    catalogue: true,
     reviews: true,
     banners: true, categories: true, pages: true,
     coupons: true, coupons_manage: true,
@@ -67,6 +70,7 @@ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
     reviews: true, banners: true, categories: true, pages: true,
     coupons: true, coupons_manage: true, returns: true,
     notifications: true, config: true, staff: true,
+    catalogue: true,
     permissions: true, reset: true,
   },
 }

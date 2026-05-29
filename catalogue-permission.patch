@@ -1,0 +1,139 @@
+diff --git a/app/permissions/page.tsx b/app/permissions/page.tsx
+index 759d65e..ee846a3 100644
+--- a/app/permissions/page.tsx
++++ b/app/permissions/page.tsx
+@@ -16,6 +16,7 @@ const FEATURES = [
+   { key: 'stock',       label: 'Stock Management',   desc: 'Update product stock levels', group: 'Products' },
+   { key: 'customers',   label: 'View Customers',     desc: 'See customer list and details', group: 'Customers' },
+   { key: 'customers_block', label: 'Block Customers',desc: 'Block/unblock customer accounts', group: 'Customers' },
++  { key: 'catalogue',   label: 'Catalogue & Enquiries', desc: 'Open the catalogue app and view customer enquiries (names + phone numbers)', group: 'Catalogue' },
+   { key: 'reviews',     label: 'Manage Reviews',     desc: 'Approve and delete customer reviews', group: 'Content' },
+   { key: 'banners',     label: 'Manage Banners',     desc: 'Edit homepage hero banners', group: 'Content' },
+   { key: 'categories',  label: 'Manage Categories',  desc: 'Add and edit product categories', group: 'Content' },
+@@ -30,7 +31,7 @@ const FEATURES = [
+   { key: 'reset',       label: 'Reset Data',         desc: 'Reset stock or delete test orders', group: 'Settings' },
+ ]
+ 
+-const GROUPS = ['Core', 'Orders', 'Products', 'Customers', 'Content', 'Marketing', 'Settings']
++const GROUPS = ['Core', 'Orders', 'Products', 'Customers', 'Catalogue', 'Content', 'Marketing', 'Settings']
+ 
+ // Default permissions for each role — must match DEFAULT_ROLE_PERMS in middleware.ts
+ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
+@@ -40,6 +41,7 @@ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
+     products_view: true, products_edit: true, products_delete: false,
+     stock: true,
+     customers: true, customers_block: false,
++    catalogue: false,
+     reviews: true,
+     banners: false, categories: false, pages: false,
+     coupons: true, coupons_manage: false,
+@@ -53,6 +55,7 @@ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
+     products_view: true, products_edit: true, products_delete: true,
+     stock: true,
+     customers: true, customers_block: true,
++    catalogue: true,
+     reviews: true,
+     banners: true, categories: true, pages: true,
+     coupons: true, coupons_manage: true,
+@@ -67,6 +70,7 @@ const DEFAULT_PERMISSIONS: Record<string, Record<string, boolean>> = {
+     reviews: true, banners: true, categories: true, pages: true,
+     coupons: true, coupons_manage: true, returns: true,
+     notifications: true, config: true, staff: true,
++    catalogue: true,
+     permissions: true, reset: true,
+   },
+ }
+diff --git a/components/layout/Sidebar.tsx b/components/layout/Sidebar.tsx
+index 813a1be..a8a8e4b 100644
+--- a/components/layout/Sidebar.tsx
++++ b/components/layout/Sidebar.tsx
+@@ -68,13 +68,13 @@ const CATALOGUE_GROUPS = [
+   {
+     label: 'Overview',
+     items: [
+-      { label: 'App Dashboard',   href: '/catalogue-app',          icon: BarChart,    permission: null },
++      { label: 'App Dashboard',   href: '/catalogue-app',          icon: BarChart,    permission: 'catalogue' },
+     ]
+   },
+   {
+     label: 'Leads',
+     items: [
+-      { label: 'Enquiries',       href: '/catalogue-leads',        icon: PhoneCall,   permission: null },
++      { label: 'Enquiries',       href: '/catalogue-leads',        icon: PhoneCall,   permission: 'catalogue' },
+     ]
+   },
+   {
+@@ -100,6 +100,7 @@ const DEFAULT_PERMS: Record<string, Record<string, boolean>> = {
+     customers: true, reviews: true, coupons: true,
+     banners: false, pages: false,
+     notifications: true, staff: false, permissions: false, config: false, reset: false,
++    catalogue: false,
+   },
+   admin: {
+     dashboard: true, orders_view: true, returns: true,
+@@ -107,6 +108,7 @@ const DEFAULT_PERMS: Record<string, Record<string, boolean>> = {
+     customers: true, reviews: true, coupons: true,
+     banners: true, pages: true,
+     notifications: true, staff: true, permissions: false, config: true, reset: false,
++    catalogue: true,
+   },
+ }
+ 
+@@ -213,7 +215,7 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
+     router.push('/login')
+   }
+ 
+-  const groups = mode === 'catalogue' ? CATALOGUE_GROUPS : STORE_GROUPS
++  const groups = (mode === 'catalogue' && canSee('catalogue')) ? CATALOGUE_GROUPS : STORE_GROUPS
+ 
+   const NavContent = () => (
+     <div className="flex flex-col h-full">
+@@ -236,7 +238,8 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
+         </div>
+       </div>
+ 
+-      {/* ── Mode switch ── */}
++      {/* ── Mode switch ── (hidden for users without catalogue access) */}
++      {canSee('catalogue') && (
+       <div className="px-3 py-3 border-b border-white/10 flex-shrink-0">
+         <div className="flex rounded-lg overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
+           <button
+@@ -261,6 +264,7 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
+           </button>
+         </div>
+       </div>
++      )}
+ 
+       {/* Role badge */}
+       <div className="px-4 py-2 flex-shrink-0">
+diff --git a/middleware.ts b/middleware.ts
+index 12a6b82..af898b4 100644
+--- a/middleware.ts
++++ b/middleware.ts
+@@ -52,6 +52,10 @@ function safeRedirectPath(param: string | null, fallback: string): string {
+ // ── Route → permission key mapping ───────────────────────────────────────────
+ // Longer paths must come before shorter ones — matched by longest prefix
+ const ROUTE_PERMISSIONS: Record<string, string> = {
++  // Catalogue app — admin/superadmin by default; staff only if a superadmin grants it
++  '/catalogue-app':    'catalogue',
++  '/catalogue-leads':  'catalogue',
++
+   // Products — edit routes checked separately from view
+   '/products/new':     'products_edit',
+   '/products/bulk':    'products_edit',
+@@ -93,6 +97,7 @@ const DEFAULT_ROLE_PERMS: Record<string, Record<string, boolean>> = {
+     coupons: true, coupons_manage: false,
+     returns: true,
+     notifications: true,
++    catalogue: false,
+     config: false, staff: false, permissions: false, reset: false,
+   },
+   admin: {
+@@ -106,6 +111,7 @@ const DEFAULT_ROLE_PERMS: Record<string, Record<string, boolean>> = {
+     coupons: true, coupons_manage: true,
+     returns: true,
+     notifications: true,
++    catalogue: true,
+     config: true, staff: true, permissions: false, reset: false,
+   },
+ }
