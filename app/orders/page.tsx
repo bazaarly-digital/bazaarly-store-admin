@@ -31,6 +31,9 @@ export default function OrdersPage() {
   const [totalCount, setTotalCount] = useState(0)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Cleanup debounce timer on unmount
+  useEffect(() => { return () => { if (debounceRef.current) clearTimeout(debounceRef.current) } }, [])
+
   // Read URL param and trigger initial load in one shot to avoid race condition
   useEffect(() => {
     if (typeof window === 'undefined') return

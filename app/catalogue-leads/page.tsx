@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
-import { Search, X, RefreshCw, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react'
+import { Search, X, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Image from 'next/image'
 
@@ -33,7 +33,7 @@ export default function CatalogueLeadsPage() {
       const to   = from + PAGE - 1
       let query  = supabase
         .from('catalogue_sessions')
-        .select('id, name, phone, wishlist, device_id, created_at, updated_at', { count: 'exact' })
+        .select('id, name, phone, wishlist, occasion, device_id, created_at, updated_at', { count: 'exact' })
         .order('created_at', { ascending: false })
         .range(from, to)
 
@@ -72,7 +72,7 @@ export default function CatalogueLeadsPage() {
     if (waTemplate) {
       msg = waTemplate
         .replace('{greeting}', `Hi ${row.name}`)
-        .replace('{occLine}', row.occasion ? `Shopping for: ${row.occasion}` : '')
+        .replace('{occLine}', row.occasion ? `Shopping for: ${Array.isArray(row.occasion) ? row.occasion.join(', ') : row.occasion}` : '')
         .replace('{list}', list)
         .replace('{total}', fmt(rowTotal))
     } else {

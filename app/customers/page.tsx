@@ -20,6 +20,9 @@ export default function CustomersPage() {
   const [deleting, setDeleting]     = useState<string | null>(null)
   const [canDelete, setCanDelete]   = useState(false)
 
+  // Cleanup debounce timer on unmount to prevent state updates on unmounted component
+  useEffect(() => { return () => { if (debounceRef.current) clearTimeout(debounceRef.current) } }, [])
+
   const load = useCallback(async (p: number, q: string) => {
     setLoading(true)
     const from = (p - 1) * PAGE_SIZE
