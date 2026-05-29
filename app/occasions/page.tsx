@@ -33,10 +33,11 @@ export default function OccasionsPage() {
 
   async function load() {
     setLoading(true)
-    const [{ data: occ }, { data: cfg }] = await Promise.all([
+    const [{ data: occ, error: occErr }, { data: cfg }] = await Promise.all([
       supabase.from('occasions').select('*').order('display_order'),
       supabase.from('site_config').select('value').eq('key', 'cloudinary_cloud_name').maybeSingle(),
     ])
+    if (occErr) toast.error('Failed to load occasions: ' + occErr.message)
     setOccasions(occ || [])
     if ((cfg as any)?.value) setCloudName((cfg as any).value)
     setLoading(false)
@@ -64,15 +65,37 @@ export default function OccasionsPage() {
       slug: form.slug || toSlug(form.name),
       image_url: form.image_url,
       is_active: form.is_active,
-      display_order: editingId ? occasions.find(o => o.id === editingId)?.display_order || 0 : occasions.length,
+      display_order: editingId ? occasions.find(o => o.id === editingId)?.display_order ?? 0 : occasions.length,
     }
-    const res = editingId
-      ? await adminWrite('occasions', 'update', payload, { id: editingId })
-      : await adminWrite('occasions', 'insert', payload)
-    if (res.ok) {
-      toast.success(editingId ? 'Occasion updated' : 'Occasion added')
-      resetForm(); load()
-    } else { toast.error(res.error || 'Failed to save') }
+    if (editingId) {
+      const res = await adminWrite('occasions', 'update', payload, { id: editingId })
+      if (res.ok) {
+        // Update local state directly — same pattern as banners page.
+        // Avoids re-fetching via the anon client which is subject to RLS policies
+        // and may not return the updated row in time.
+        const updated = (res.data?.[0] ?? { ...payload, id: editingId }) as Occasion
+        setOccasions(prev => prev.map(o => o.id === editingId ? updated : o))
+        toast.success('Occasion updated')
+        resetForm()
+      } else {
+        toast.error(res.error || 'Failed to update')
+      }
+    } else {
+      const res = await adminWrite('occasions', 'insert', payload)
+      if (res.ok) {
+        const inserted = res.data?.[0] as Occasion | undefined
+        if (inserted) {
+          setOccasions(prev => [...prev, inserted])
+        } else {
+          // data not returned — fall back to a full reload
+          await load()
+        }
+        toast.success('Occasion added')
+        resetForm()
+      } else {
+        toast.error(res.error || 'Failed to save')
+      }
+    }
     setSaving(false)
   }
 
@@ -80,8 +103,13 @@ export default function OccasionsPage() {
     const ok = await confirm({ title: 'Delete occasion', message: `Delete "${name}"? This cannot be undone.`, confirmLabel: 'Delete', danger: true })
     if (!ok) return
     const res = await adminWrite('occasions', 'delete', {}, { id })
-    if (res.ok) { toast.success('Deleted'); load() }
-    else toast.error(res.error || 'Failed')
+    if (res.ok) {
+      // Remove from local state directly
+      setOccasions(prev => prev.filter(o => o.id !== id))
+      toast.success('Deleted')
+    } else {
+      toast.error(res.error || 'Failed to delete')
+    }
   }
 
   function resetForm() { setForm({ name: '', slug: '', image_url: '', is_active: true }); setEditingId(null); setShowForm(false) }
