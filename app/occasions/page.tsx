@@ -93,7 +93,12 @@ export default function OccasionsPage() {
         toast.success('Occasion added')
         resetForm()
       } else {
-        toast.error(res.error || 'Failed to save')
+        const errMsg = res.error || 'Failed to save'
+        if (errMsg.includes('slug_key')) {
+          toast.error(`Slug "${payload.slug}" already exists — this occasion may have been saved already. Scroll down to check, or change the Slug field to something unique.`, { duration: 6000 })
+        } else {
+          toast.error(errMsg)
+        }
       }
     }
     setSaving(false)
@@ -169,10 +174,26 @@ export default function OccasionsPage() {
                 <p className="text-xs text-gray-400 mt-1">Recommended: portrait ratio (2:3), min 600×900px</p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <input type="checkbox" id="occ-active" checked={form.is_active} onChange={e => setForm(f => ({ ...f, is_active: e.target.checked }))} />
-                <label htmlFor="occ-active" className="text-sm text-gray-700">Show on storefront</label>
+              <div className="flex items-center justify-between p-3 rounded-lg border border-gray-200 bg-gray-50">
+                <div>
+                  <p className="text-sm font-medium text-gray-700">Show on storefront</p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {form.is_active ? 'Visible to customers in the catalogue' : 'Hidden — customers will not see this occasion'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setForm(f => ({ ...f, is_active: !f.is_active }))}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${form.is_active ? 'bg-green-500' : 'bg-gray-300'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${form.is_active ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
               </div>
+              {!form.is_active && (
+                <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  ⚠️ This occasion is set to Hidden and won&apos;t appear in the catalogue until you turn it on.
+                </p>
+              )}
 
               <div className="flex gap-3">
                 <button type="button" onClick={save} disabled={saving || uploading} className="btn-primary flex items-center gap-2">
