@@ -89,23 +89,15 @@ export default function ReturnsPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId: id, fields: { status: newStatus } }),
     })
-    if (!res.ok) { const d = await res.json(); toast.error('Update failed: ' + (d.error || 'Unknown error')); return }
+    const saved = await res.json().catch(() => ({}))
+    if (!res.ok) { toast.error('Update failed: ' + (saved.error || 'Unknown error')); return }
 
-    // Restore stock automatically when return is approved
-    // (through the admin server: browsers block calling the store directly)
+    // Stock is put back by the server in the same step when a return is approved
     const returnOrder = returns.find(r => r.id === id)
     if (isApprove) {
-      const orderItems = returnOrder?.order_items || []
-      if (orderItems.length > 0) {
-        const r = await callStore('update-stock', {
-          type: 'restore',
-          items: orderItems.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
-        })
-        if (r.ok) toast.success('Return approved & stock restored ✓')
-        else toast.error('Return approved, but stock could not be restored: ' + r.error + ' — please update stock manually')
-      } else {
-        toast.success('Return approved')
-      }
+      if (saved.stockRestored === true) toast.success('Return approved & stock restored ✓')
+      else if (saved.stockRestored === false) toast.error('Return approved, but stock could not be restored: ' + (saved.stockError || 'unknown error') + ' — please update stock manually', { duration: 8000 })
+      else toast.success('Return approved')
     } else {
       toast.success('Return rejected')
     }

@@ -1,6 +1,6 @@
 /**
- * Passes admin requests to the store's server (customer emails, stock
- * restore). Browsers block the admin website from calling the store website
+ * Passes admin requests to the store's server (customer emails).
+ * (Stock is put back directly by api/update-order-status.) Browsers block the admin website from calling the store website
  * directly, and the internal secret must not travel through the browser,
  * so the admin panel's server makes the call. Staff only.
  */
@@ -11,7 +11,6 @@ import { cookies } from 'next/headers'
 
 const ALLOWED: Record<string, string[] | null> = {
   'send-email': ['order_status_update', 'shipping_update', 'restock_available'],
-  'update-stock': null,
 }
 
 export async function POST(request: Request) {

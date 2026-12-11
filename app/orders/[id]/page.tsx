@@ -121,9 +121,9 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           },
         }),
       })
+      const saved = await saveRes.json().catch(() => ({}))
       if (!saveRes.ok) {
-        const d = await saveRes.json()
-        toast.error('Status update failed: ' + (d.error || 'Unknown error'))
+        toast.error('Status update failed: ' + (saved.error || 'Unknown error'))
         setSaving(false)
         return
       }
@@ -131,20 +131,9 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       toast.success('Order updated!')
       setOrder((prev: any) => ({ ...prev, status }))
 
-      // Restore stock when order is cancelled or return approved
-      const shouldRestoreStock =
-        (status === 'cancelled' && !['cancelled','refunded'].includes(order.status)) ||
-        (status === 'return_approved' && order.status === 'return_requested')
-
-      if (shouldRestoreStock && items.length > 0) {
-        // Through the admin server (browsers block calling the store directly)
-        const r = await callStore('update-stock', {
-          type: 'restore',
-          items: items.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
-        })
-        if (r.ok) toast.success(status === 'cancelled' ? 'Stock restored ✓' : 'Stock restored after return ✓')
-        else toast.error('Stock could not be restored: ' + r.error + ' — please update stock manually')
-      }
+      // Stock is put back by the server in the same step (cancelled / return approved)
+      if (saved.stockRestored === true) toast.success(status === 'cancelled' ? 'Stock restored ✓' : 'Stock restored after return ✓')
+      else if (saved.stockRestored === false) toast.error('Stock could not be restored: ' + (saved.stockError || 'unknown error') + ' — please update stock manually', { duration: 8000 })
 
       // Send customer email for every meaningful status change
       const emailStatuses = ['shipped', 'delivered', 'cancelled', 'return_approved']
