@@ -4,7 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { adminWrite } from '@/lib/admin-write'
 import toast from 'react-hot-toast'
-import { SHOP_PRESETS, SHOP_TEXT_OVERRIDES, SHOP_TYPES, normaliseShopType } from '@/lib/shop-text'
+import { SHOP_PRESETS, SHOP_TEXT_OVERRIDES, SHOP_TYPES, SHOP_TYPE } from '@/lib/shop-text'
 import {
   Upload, RefreshCw, Eye, EyeOff, CheckCircle, XCircle,
   Loader2, AlertTriangle, Lock, Info, Copy, Check,
@@ -377,8 +377,7 @@ const ShopWordingCard = ({ config, setConfig }: {
   config: Record<string, string>
   setConfig: React.Dispatch<React.SetStateAction<Record<string, string>>>
 }) => {
-  const type = normaliseShopType(config.shop_type)
-  const preset: any = SHOP_PRESETS[type]
+  const preset: any = SHOP_PRESETS[SHOP_TYPE]
   const hint = (key: string) => {
     const v = preset[SHOP_TEXT_OVERRIDES[key]]
     return Array.isArray(v) ? v.join(', ') : String(v ?? '')
@@ -387,14 +386,14 @@ const ShopWordingCard = ({ config, setConfig }: {
     <div className="card p-5">
       <h2 className="font-semibold text-gray-900 mb-1">Shop Type & Wording</h2>
       <p className="text-xs text-gray-500 mb-4">
-        The shop type fills in all the wording on the store (homepage, search, Google, emails).
+        The business type fills in all the wording on the store (homepage, search, Google, emails).
         Change any line below; leave it empty to use the default shown in grey.
       </p>
-      <label className="text-xs text-gray-600 font-medium mb-1 block">Shop type</label>
-      <select className="input mb-4" value={type}
-        onChange={e => setConfig(p => ({ ...p, shop_type: e.target.value }))}>
-        {SHOP_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-      </select>
+      <div className="mb-4 p-3 rounded-lg text-sm" style={{ background: '#F9FAFB', border: '1px solid #E5E7EB' }}>
+        <span className="text-gray-500">Business type: </span>
+        <span className="font-semibold text-gray-900">{SHOP_TYPES.find(t => t.value === SHOP_TYPE)?.label}</span>
+        <p className="text-xs text-gray-400 mt-1">Set by Bazaarly. To change it, please contact Bazaarly.</p>
+      </div>
       <div className="space-y-3">
         {WORDING_FIELDS.map(({ key, label, long }) => (
           <div key={key}>

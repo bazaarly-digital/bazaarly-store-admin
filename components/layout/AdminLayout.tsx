@@ -2,6 +2,7 @@
 import React from 'react'
 import { useEffect, useState } from 'react'
 import Sidebar from './Sidebar'
+import BazaarlyNotice from './BazaarlyNotice'
 import { supabase } from '@/lib/supabase'
 import { usePathname } from 'next/navigation'
 
@@ -104,7 +105,7 @@ export default function AdminLayout({ children }: React.PropsWithChildren) {
         <Sidebar unreadCount={unreadCount} />
         <main className="flex-1 overflow-x-hidden min-w-0">
           <MobileTopBar unreadCount={unreadCount} />
-          <div className="p-3 sm:p-4 md:p-6 lg:p-8">{children}</div>
+          <div className="p-3 sm:p-4 md:p-6 lg:p-8"><BazaarlyNotice />{children}</div>
         </main>
       </div>
     </ErrorBoundary>

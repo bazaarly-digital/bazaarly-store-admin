@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { getShopText, normaliseShopType, SHOP_TEXT_KEYS, type ShopText, type ShopType } from '@/lib/shop-text'
+import { getShopText, SHOP_TEXT_KEYS, SHOP_TYPE, type ShopText, type ShopType } from '@/lib/shop-text'
 
 // Example hints for admin forms, by shop type
 const EXAMPLES: Record<ShopType, { productName: string; categoryName: string; saleDescription: string }> = {
@@ -19,7 +19,7 @@ const EXAMPLES: Record<ShopType, { productName: string; categoryName: string; sa
 
 let cached: Record<string, string> | null = null
 
-/** The shop's wording (from admin Config → Shop Type & Wording), loaded once per visit */
+/** The shop's wording (business type from hosting settings + changes from admin Config), loaded once per visit */
 export function useShopText(): ShopText & { examples: typeof EXAMPLES[ShopType] } {
   const [cfg, setCfg] = useState<Record<string, string> | null>(cached)
   useEffect(() => {
@@ -32,5 +32,5 @@ export function useShopText(): ShopText & { examples: typeof EXAMPLES[ShopType] 
     })
   }, [])
   const text = getShopText(cfg)
-  return { ...text, examples: EXAMPLES[normaliseShopType(cfg?.shop_type)] }
+  return { ...text, examples: EXAMPLES[SHOP_TYPE] }
 }
