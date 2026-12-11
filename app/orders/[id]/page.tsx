@@ -13,7 +13,7 @@ import { SHOP_PROFILE } from '@/lib/shop-text'
 /** Orders before prices included GST: total = subtotal − coupon + shipping + GST */
 const gstAddedOnTop = (o: any) => {
   const n = (v: any) => Number(v) || 0
-  return n(o.total_gst) > 0 && Math.abs(n(o.subtotal) - n(o.coupon_discount) + n(o.shipping_charge) + n(o.total_gst) - n(o.total_amount)) <= 2
+  return n(o.total_gst) > 0 && Math.abs(n(o.subtotal) - n(o.coupon_discount) + n(o.shipping_charge) + n(o.total_gst) - (n(o.total_amount) - n(o.address_snapshot?.gift_wrap_fee))) <= 2
 }
 
 const formatPrice2 = (n: number) => '₹' + Number(n).toLocaleString('en-IN')
@@ -321,6 +321,11 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               <p className="text-xs text-gray-500">{addr.address_line1}</p>
               {addr.address_line2 && <p className="text-xs text-gray-500">{addr.address_line2}</p>}
               <p className="text-xs text-gray-500">{addr.city}, {addr.state}</p>
+              {addr.gift_wrap && (
+                <div className="mt-2 p-2 rounded text-xs" style={{ background: '#FEF3C7', color: '#92400E' }}>
+                  🎁 Gift wrap requested{addr.gift_note ? <> · Note: “{addr.gift_note}”</> : ''}
+                </div>
+              )}
               <p className="text-xs text-gray-500">{addr.pincode}</p>
               <p className="text-xs text-gray-600 mt-1 font-medium">📞 {addr.phone}</p>
             </div>
@@ -336,6 +341,9 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                   </div>
                 )}
                 <div className="flex justify-between"><span className="text-gray-500">Shipping</span><span>{order.shipping_charge > 0 ? formatPrice2(order.shipping_charge) : 'FREE'}</span></div>
+                {Number(addr.gift_wrap_fee) > 0 && (
+                  <div className="flex justify-between"><span className="text-gray-500">🎁 Gift Wrap</span><span>{formatPrice2(addr.gift_wrap_fee)}</span></div>
+                )}
                 {/* Older orders added GST on top; newer orders include it in the prices */}
                 {gstAddedOnTop(order) && (
                 <div className="flex justify-between"><span className="text-gray-500">GST</span><span>{formatPrice2(order.total_gst)}</span></div>
