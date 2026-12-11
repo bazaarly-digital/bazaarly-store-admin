@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   cfg?.forEach((c: any) => { config[c.key] = c.value })
   const apiKey = config.fast2sms_key
   if (!apiKey) return NextResponse.json({ success: false, error: 'Fast2SMS not configured' })
-  const message = `Your ${config.brand_name || 'SKSS'} order ${orderNumber} has been shipped via ${courierName}. Tracking ID: ${trackingId}. Track at skss.in/orders`
+  const message = `Your ${config.brand_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store'} order ${orderNumber} has been shipped via ${courierName}. Tracking ID: ${trackingId}. Track at ${process.env.NEXT_PUBLIC_SITE_URL || ''}/orders`
   const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
     method: 'POST',
     headers: { authorization: apiKey, 'Content-Type': 'application/json' },

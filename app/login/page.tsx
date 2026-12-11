@@ -10,8 +10,8 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [brandName, setBrandName] = useState('Sai Krishna Silks & Sarees')
-  const [brandSubtitle, setBrandSubtitle] = useState('SILKS & SAREES')
+  const [brandName, setBrandName] = useState(process.env.NEXT_PUBLIC_BRAND_NAME || 'Store Admin')
+  const [brandSubtitle, setBrandSubtitle] = useState('')
   const [logoUrl, setLogoUrl] = useState('')
 
   useEffect(() => {
@@ -74,7 +74,7 @@ export default function AdminLoginPage() {
               style={{ background: 'var(--crimson)' }}>{initials}</div>
           )}
           <h1 className="text-2xl font-bold" style={{ color: '#1A1A1A' }}>{brandName}</h1>
-          <p className="text-xs text-gray-500 mt-1">{brandSubtitle} — Admin Panel</p>
+          <p className="text-xs text-gray-500 mt-1">{brandSubtitle ? `${brandSubtitle} — Admin Panel` : 'Admin Panel'}</p>
         </div>
         <form onSubmit={handleLogin} className="space-y-4">
           <div>

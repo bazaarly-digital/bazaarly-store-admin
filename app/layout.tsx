@@ -10,8 +10,8 @@ async function getBrandName(): Promise<string> {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
     const { data } = await supabase.from('site_config').select('value').eq('key', 'brand_name').maybeSingle()
-    return data?.value || 'SKSS'
-  } catch { return 'SKSS' }
+    return data?.value || process.env.NEXT_PUBLIC_BRAND_NAME || 'Store Admin'
+  } catch { return process.env.NEXT_PUBLIC_BRAND_NAME || 'Store Admin' }
 }
 
 // Fix #8 — viewport exported separately as required by Next.js 14

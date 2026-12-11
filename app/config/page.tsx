@@ -218,8 +218,8 @@ const VERCEL_ONLY_VARS = [
 const CONFIG_GROUPS = [
   { title: 'Brand Identity', keys: [
     { key: 'brand_name',       label: 'Brand Name' },
-    { key: 'brand_short_name', label: 'Brand Short Name (order number prefix, e.g. SKSS)' },
-    { key: 'brand_subtitle',   label: 'Brand Subtitle (e.g. SILKS & SAREES)' },
+    { key: 'brand_short_name', label: 'Brand Short Name (order number prefix, e.g. ABC)' },
+    { key: 'brand_subtitle',   label: 'Brand Subtitle — small line under the name, e.g. SILKS & SAREES or GOLD & DIAMONDS (leave empty to hide)' },
     { key: 'brand_tagline',    label: 'Tagline' },
     { key: 'gstin',            label: 'GSTIN' },
   ]},
@@ -249,6 +249,11 @@ const CONFIG_GROUPS = [
     { key: 'new_arrivals_days',    label: 'New Arrivals Badge (days)' },
     { key: 'low_stock_threshold',  label: 'Low Stock Alert Threshold' },
     { key: 'default_gst_rate',     label: 'Default GST Rate (%)' },
+  ]},
+  { title: 'Optional Pages (type true to show, leave empty to hide)', keys: [
+    { key: 'page_weavers_enabled',      label: 'Our Weavers page — for saree / handloom shops (true/false)' },
+    { key: 'page_fabric_guide_enabled', label: 'Fabric Guide page — for saree / textile shops (true/false)' },
+    { key: 'page_lookbook_enabled',     label: 'Lookbook page — styled photos, any shop (true/false)' },
   ]},
   { title: 'Catalogue UI Text', keys: [
     { key: 'catalogue_meta_title',           label: 'Page Title Suffix (e.g. Swipe & Discover)' },
@@ -405,7 +410,6 @@ export default function ConfigPage() {
       Object.entries(DEFAULT_COLORS).forEach(([k, v]) => { if (!c[k]) c[k] = v })
       if (!c.font_heading) c.font_heading = 'Cormorant Garamond'
       if (!c.font_body)    c.font_body    = 'DM Sans'
-      if (!c.brand_subtitle) c.brand_subtitle = 'SILKS & SAREES'
       setConfig(c)
     })
   }, [])

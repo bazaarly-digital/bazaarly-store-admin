@@ -120,7 +120,7 @@ export default function Sidebar({ unreadCount }: { unreadCount?: number }) {
   const pathname  = usePathname()
   const router    = useRouter()
   const [open, setOpen]             = useState(false)
-  const [brandName, setBrandName]   = useState('SKSS')
+  const [brandName, setBrandName]   = useState(process.env.NEXT_PUBLIC_BRAND_NAME || 'Store Admin')
   const [brandSubtitle, setBrandSubtitle] = useState('Admin Panel')
   const [logoUrl, setLogoUrl]       = useState('/logo.png')
   const [userRole, setUserRole]     = useState<string>('staff')
