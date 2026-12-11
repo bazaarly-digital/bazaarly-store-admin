@@ -8,6 +8,11 @@ import { Plus, Trash2, Upload, X, Star } from 'lucide-react'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
 import { adminWrite } from '@/lib/admin-write'
+import { SHOP_PROFILE, SHOP_TYPE, materialList } from '@/lib/shop-text'
+import JewelleryFields, { EMPTY_JEWELLERY, jewelleryFromRow, jewelleryToRow, checkJewellery, type JewelleryValues } from '@/components/products/JewelleryFields'
+
+const IS_JEWELLERY = SHOP_TYPE === 'jewellery'
+const SIZES = SHOP_PROFILE.optionKind === 'size'
 
 // Outside component — prevents focus loss on every keystroke
 const F = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -24,6 +29,8 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
   const [variants, setVariants] = useState<any[]>([])
   const [images, setImages] = useState<any[]>([])
   const [videoUrl, setVideoUrl] = useState<string>('')
+  const [jewel, setJewel] = useState<JewelleryValues>(EMPTY_JEWELLERY)
+  const [metals, setMetals] = useState<string[]>(IS_JEWELLERY ? SHOP_PROFILE.materialDefaults : [])
   const [fabrics, setFabrics] = useState<string[]>(['Silk','Cotton','Georgette','Chiffon','Linen','Organza','Net','Crepe','Tussar','Chanderi','Satin','Velvet','Khadi','Viscose'])
   const [weaveTypes, setWeaveTypes] = useState<string[]>(['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom'])
   const [saving, setSaving] = useState(false)
@@ -38,6 +45,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
       const { data: v } = await supabase.from('product_variants').select('*').eq('product_id', params.id)
       const { data: imgs } = await supabase.from('product_images').select('*').eq('product_id', params.id).order('order_index')
       setForm(p)
+      if (IS_JEWELLERY) setJewel(jewelleryFromRow(p))
       setVariants(v || [])
       setImages(imgs || [])
       setVideoUrl(p?.video_url || '')
@@ -47,6 +55,11 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
 
   // Separate useEffect for fabrics — runs independently so product load errors don't block it
   useEffect(() => {
+    if (IS_JEWELLERY) {
+      supabase.from('site_config').select('value').eq('key', SHOP_PROFILE.materialConfigKey).maybeSingle()
+        .then(({ data }) => setMetals(materialList(data?.value)))
+      return
+    }
     const loadFabrics = async () => {
       try {
         const { data, error } = await supabase
@@ -152,6 +165,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
     if (origPrice <= 0) { toast.error('Original price must be greater than ₹0'); return }
     const salePrice = form.sale_price ? Number(form.sale_price) : null
     if (salePrice !== null && salePrice >= origPrice) { toast.error('Sale price must be less than original price'); return }
+    if (IS_JEWELLERY) { const msg = checkJewellery(jewel); if (msg) { toast.error(msg); return } }
     const hasNegStock = variants.some((v: any) => Number(v.stock) < 0)
     if (hasNegStock) { toast.error('Stock cannot be negative'); return }
     setSaving(true)
@@ -188,6 +202,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
       care_instructions: form.care_instructions,
       video_url: videoUrl || null,
       updated_at: new Date().toISOString(),
+      ...(IS_JEWELLERY ? jewelleryToRow(jewel) : {}),
     }, { id: params.id })
 
     if (!saveOk) {
@@ -252,6 +267,9 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
             <F label="Product Name">
               <input className="input" value={form.name || ''} onChange={e => setForm((p: any) => ({ ...p, name: e.target.value }))} placeholder="Product name" />
             </F>
+            {IS_JEWELLERY ? (
+              <JewelleryFields value={jewel} onChange={setJewel} metals={metals} idPrefix="edit" />
+            ) : (<>
             <F label="Fabric">
               <select className="input" value={form.fabric || ''} onChange={e => setForm((p: any) => ({ ...p, fabric: e.target.value }))}>
                 <option value="">Select fabric...</option>
@@ -269,11 +287,17 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
             <F label="Origin / Region">
               <input className="input" value={form.origin_region || ''} onChange={e => setForm((p: any) => ({ ...p, origin_region: e.target.value }))} />
             </F>
+            </>)}
             <F label="Original Price (₹)">
               <input className="input" type="number" value={form.original_price || ''} onChange={e => setForm((p: any) => ({ ...p, original_price: e.target.value }))} />
             </F>
             <F label="Sale Price (₹)">
               <input className="input" type="number" value={form.sale_price || ''} onChange={e => setForm((p: any) => ({ ...p, sale_price: e.target.value }))} placeholder="Leave empty for no sale" />
+            </F>
+            <F label="GST Rate (%)">
+              <select className="input" value={String(form.gst_rate ?? SHOP_PROFILE.defaultGstRate)} onChange={e => setForm((p: any) => ({ ...p, gst_rate: Number(e.target.value) }))}>
+                {[...new Set([...SHOP_PROFILE.gstRates, Number(form.gst_rate ?? SHOP_PROFILE.defaultGstRate)])].sort((a, b) => a - b).map(r => <option key={r} value={String(r)}>{r}%</option>)}
+              </select>
             </F>
             <div className="col-span-2">
               <F label="Description">
@@ -284,7 +308,7 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
               <input className="input" value={form.care_instructions || ''} onChange={e => setForm((p: any) => ({ ...p, care_instructions: e.target.value }))} />
             </F>
             <div className="flex flex-wrap gap-4 col-span-2 pt-2">
-              {[['is_active','Published'],['is_featured','Featured'],['is_bestseller','Bestseller'],['blouse_included','Blouse Included'],['show_in_catalogue','Swipe Catalogue 🥻']].map(([k, l]) => (
+              {[['is_active','Published'],['is_featured','Featured'],['is_bestseller','Bestseller'],...(IS_JEWELLERY ? [] : [['blouse_included','Blouse Included']]),['show_in_catalogue',`Swipe Catalogue ${SHOP_PROFILE.itemEmoji}`]].map(([k, l]) => (
                 <label key={k} className="flex items-center gap-2 text-sm cursor-pointer">
                   <input type="checkbox" checked={!!form[k]} onChange={e => setForm((p: any) => ({ ...p, [k]: e.target.checked }))} className="w-4 h-4" style={{ accentColor: 'var(--crimson)' }} />
                   {l}
@@ -383,19 +407,23 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
         {/* Variants */}
         <div className="card p-5">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-gray-900">Variants & Stock</h2>
+            <h2 className="font-semibold text-gray-900">{SIZES ? 'Sizes & Stock' : 'Variants & Stock'}</h2>
             <button type="button"
               onClick={() => setVariants(prev => [...prev, { colour: '', colour_hex: '#8B1A2B', stock: 0, image_url: '' }])}
               className="btn btn-secondary text-xs">
               <Plus size={12} /> Add
             </button>
           </div>
-          <p className="text-xs text-gray-400 mb-3">Upload a photo for each colour — customers see these thumbnails to pick their colour.</p>
+          <p className="text-xs text-gray-400 mb-3">{SIZES
+            ? 'One row per size, with its stock. A piece with no sizes has a single row called "Single Piece".'
+            : 'Upload a photo for each colour — customers see these thumbnails to pick their colour.'}</p>
+          {SIZES && <datalist id="size-list-edit">{SHOP_PROFILE.optionSuggestions.map(s => <option key={s} value={s} />)}</datalist>}
           <div className="space-y-3">
             {variants.map((v, i) => (
               <div key={i} className="border rounded-lg p-3" style={{ borderColor: '#E5E7EB' }}>
                 <div className="flex gap-3 items-end flex-wrap">
-                  {/* Variant image */}
+                  {/* Variant image (colours only) */}
+                  {!SIZES && (
                   <div className="flex-shrink-0">
                     <label className="text-xs text-gray-500 mb-1 block">Photo</label>
                     {v.image_url ? (
@@ -427,17 +455,20 @@ export default function EditProductPage({ params }: { params: { id: string } }) 
                       </label>
                     )}
                   </div>
+                  )}
                   <div className="flex-1 min-w-0">
-                    <label className="text-xs text-gray-500 mb-1 block">Colour Name</label>
-                    <input className="input" placeholder="e.g. Royal Red" value={v.colour}
+                    <label className="text-xs text-gray-500 mb-1 block">{SIZES ? 'Size' : 'Colour Name'}</label>
+                    <input className="input" placeholder={SIZES ? 'e.g. 2.6 or 12' : 'e.g. Royal Red'} list={SIZES ? 'size-list-edit' : undefined} value={v.colour}
                       onChange={e => setVariants(prev => prev.map((x, j) => j === i ? { ...x, colour: e.target.value } : x))} />
                   </div>
+                  {!SIZES && (
                   <div>
                     <label className="text-xs text-gray-500 mb-1 block">Swatch</label>
                     <input type="color" value={v.colour_hex}
                       onChange={e => setVariants(prev => prev.map((x, j) => j === i ? { ...x, colour_hex: e.target.value } : x))}
                       className="w-10 h-10 border rounded cursor-pointer" style={{ padding: 2 }} />
                   </div>
+                  )}
                   <div className="w-28">
                     <label className="text-xs text-gray-500 mb-1 block">Stock</label>
                     <input type="number" min="0" className="input" value={v.stock}

@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
+import { SHOP_PROFILE } from '@/lib/shop-text'
 
 const formatPrice2 = (n: number) => '₹' + Number(n).toLocaleString('en-IN')
 
@@ -233,7 +234,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                   <div className="w-14 h-20 border rounded overflow-hidden flex-shrink-0" style={{ background: '#F5EDE3', borderColor: '#E5E7EB' }}>
                     {item.product_image
                       ? <Image src={item.product_image} alt={item.product_name} width={56} height={80} className="w-full h-full object-cover" />
-                      : <div className="w-full h-full flex items-center justify-center">🥻</div>
+                      : <div className="w-full h-full flex items-center justify-center">{SHOP_PROFILE.itemEmoji}</div>
                     }
                   </div>
                   <div className="flex-1">

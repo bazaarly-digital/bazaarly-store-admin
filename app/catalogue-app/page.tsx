@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { PhoneCall, Users, ShoppingBag, TrendingUp, ExternalLink, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
 import { useShopText } from '@/lib/use-shop-text'
+import { SHOP_PROFILE } from '@/lib/shop-text'
 
 const fmt = (n: number) => '₹' + n.toLocaleString('en-IN')
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })
@@ -139,7 +140,7 @@ export default function CatalogueAppPage() {
             </div>
           ) : recent.length === 0 ? (
             <div className="p-10 text-center">
-              <div className="text-3xl mb-3">🥻</div>
+              <div className="text-3xl mb-3">{SHOP_PROFILE.itemEmoji}</div>
               <p className="text-gray-500 text-sm">No enquiries yet.</p>
               <p className="text-gray-400 text-xs mt-1">Make sure to run the SQL migration if you just set this up.</p>
             </div>

@@ -8,6 +8,7 @@ import Image from 'next/image'
 import { Plus, Search, Edit, Trash2, Eye, EyeOff, ChevronLeft, ChevronRight, X, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { adminWrite } from '@/lib/admin-write'
+import { SHOP_PROFILE } from '@/lib/shop-text'
 
 const PAGE_SIZE = 20
 
@@ -50,7 +51,7 @@ export default function ProductsPage() {
     try {
       let query = supabase
         .from('products')
-        .select('id, name, slug, fabric, is_active, is_featured, is_bestseller, original_price, sale_price, created_at, categories(name), product_images(url,is_primary), product_variants(stock)', { count: 'exact' })
+        .select(`id, name, slug, fabric, ${SHOP_PROFILE.materialColumn === 'metal' ? 'metal, purity, ' : ''}is_active, is_featured, is_bestseller, original_price, sale_price, created_at, categories(name), product_images(url,is_primary), product_variants(stock)`, { count: 'exact' })
         .order('created_at', { ascending: false })
         .range(from, to)
       if (q.trim()) query = query.ilike('name', `%${q.trim()}%`)
@@ -181,11 +182,11 @@ export default function ProductsPage() {
                             style={{ background: '#F5EDE3', borderColor: '#E8DDD4' }}>
                             {img?.url
                               ? <Image src={img.url} alt={p.name} width={40} height={56} className="w-full h-full object-cover" />
-                              : <div className="w-full h-full flex items-center justify-center text-lg">🥻</div>}
+                              : <div className="w-full h-full flex items-center justify-center text-lg">{SHOP_PROFILE.itemEmoji}</div>}
                           </div>
                           <div className="min-w-0">
                             <p className="font-medium text-gray-900 truncate max-w-xs">{p.name}</p>
-                            <p className="text-xs text-gray-400">{p.fabric || '—'}</p>
+                            <p className="text-xs text-gray-400">{(SHOP_PROFILE.materialColumn === 'metal' ? [p.purity, p.metal].filter(Boolean).join(' ') : p.fabric) || '—'}</p>
                           </div>
                         </div>
                       </td>
@@ -263,7 +264,7 @@ export default function ProductsPage() {
                     style={{ background: '#F5EDE3', borderColor: '#E8DDD4' }}>
                     {img?.url
                       ? <Image src={img.url} alt={p.name} width={48} height={64} className="w-full h-full object-cover" />
-                      : <div className="w-full h-full flex items-center justify-center">🥻</div>}
+                      : <div className="w-full h-full flex items-center justify-center">{SHOP_PROFILE.itemEmoji}</div>}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-gray-900 truncate text-sm">{p.name}</p>

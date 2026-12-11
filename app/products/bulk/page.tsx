@@ -5,6 +5,9 @@ import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import { Upload, X, Save, Plus, Image as ImageIcon, AlertCircle } from 'lucide-react'
 import { useShopText } from '@/lib/use-shop-text'
+import { SHOP_PROFILE, SHOP_TYPE, materialList } from '@/lib/shop-text'
+
+const IS_JEWELLERY = SHOP_TYPE === 'jewellery'
 
 const OCCASIONS = ['Wedding','Festive','Casual','Office','Party','Religious','Daily Wear']
 const DEFAULT_WEAVE_TYPES = ['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom']
@@ -33,6 +36,12 @@ interface BulkProduct {
   isFeatured: boolean
   isBestseller: boolean
   error: string   // per-row validation error shown inline
+  // Jewellery shops
+  metal: string
+  purity: string
+  netWeight: string
+  grossWeight: string
+  huid: string
 }
 
 const emptyProduct = (): BulkProduct => ({
@@ -41,8 +50,9 @@ const emptyProduct = (): BulkProduct => ({
   uploading: false, name: '', description: '', fabric: '', weaveType: '',
   originRegion: '', categoryId: '', originalPrice: '', salePrice: '',
   stock: '1', colour: '', colourHex: '#8B1A2B',
-  occasions: [], careInstructions: 'Dry clean only',
-  gstRate: '5', isFeatured: false, isBestseller: false, error: '',
+  occasions: [], careInstructions: SHOP_PROFILE.defaultCare,
+  gstRate: String(SHOP_PROFILE.defaultGstRate), isFeatured: false, isBestseller: false, error: '',
+  metal: '', purity: '', netWeight: '', grossWeight: '', huid: '',
 })
 
 export default function BulkProductPage() {
@@ -53,17 +63,19 @@ export default function BulkProductPage() {
   const [cloudName, setCloudName] = useState('')
   const [fabrics, setFabrics]     = useState<string[]>(DEFAULT_FABRICS)
   const [weaveTypes]              = useState<string[]>(DEFAULT_WEAVE_TYPES)
+  const [metals, setMetals]       = useState<string[]>(IS_JEWELLERY ? SHOP_PROFILE.materialDefaults : [])
   const multiRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     supabase.from('categories').select('id, name').eq('is_active', true)
       .then(({ data }) => setCategories(data || []))
-    supabase.from('site_config').select('key,value').in('key', ['cloudinary_cloud_name','fabric_types'])
+    supabase.from('site_config').select('key,value').in('key', ['cloudinary_cloud_name','fabric_types','metal_types'])
       .then(({ data }) => {
         if (!data) return
         data.forEach((r: any) => {
           if (r.key === 'cloudinary_cloud_name' && r.value) setCloudName(r.value)
           if (r.key === 'fabric_types' && r.value) { try { setFabrics(JSON.parse(r.value)) } catch {} }
+          if (r.key === 'metal_types' && IS_JEWELLERY) setMetals(materialList(r.value))
         })
       })
   }, [])
@@ -163,6 +175,8 @@ export default function BulkProductPage() {
       if (!r.name.trim()) { hasErrors = true; return { ...r, error: 'Product name is required' } }
       if (!r.originalPrice || Number(r.originalPrice) <= 0) { hasErrors = true; return { ...r, error: 'Original price must be > 0' } }
       if (r.salePrice && Number(r.salePrice) >= Number(r.originalPrice)) { hasErrors = true; return { ...r, error: 'Sale price must be less than original price' } }
+      if (IS_JEWELLERY && r.netWeight && r.grossWeight && Number(r.netWeight) > Number(r.grossWeight)) { hasErrors = true; return { ...r, error: 'Net weight cannot be more than gross weight' } }
+      if (IS_JEWELLERY && r.huid.trim() && !/^[A-Za-z0-9]{6}$/.test(r.huid.trim())) { hasErrors = true; return { ...r, error: 'HUID should be 6 letters or numbers' } }
       if (!r.categoryId) { hasErrors = true; return { ...r, error: 'Category is required' } }
       if (!r.stock || Number(r.stock) < 0) { hasErrors = true; return { ...r, error: 'Stock must be 0 or more' } }
       if (r.uploading) { hasErrors = true; return { ...r, error: 'Wait for image to finish uploading' } }
@@ -200,10 +214,18 @@ export default function BulkProductPage() {
           gst_rate: Number(row.gstRate),
           is_featured: row.isFeatured, is_bestseller: row.isBestseller, is_active: true,
           // Note: stock is NOT on products table — it lives on product_variants
+          ...(IS_JEWELLERY ? {
+            fabric: null, weave_type: null, origin_region: null, length: null,
+            metal: row.metal || null, purity: row.purity.trim() || null,
+            net_weight_g: row.netWeight ? Number(row.netWeight) : null,
+            gross_weight_g: row.grossWeight ? Number(row.grossWeight) : null,
+            huid: row.huid.trim().toUpperCase() || null,
+          } : {}),
         }
 
         const images = row.imageUrl ? [{ url: row.imageUrl, publicId: row.imageUrl, isPrimary: true }] : []
-        const variantColour = row.colour.trim() || 'Default'
+        // jewellery: no size entered = one size (the size picker stays hidden)
+        const variantColour = row.colour.trim() || (IS_JEWELLERY ? 'Single Piece' : 'Default')
         const variants = [{
           colour: variantColour,
           colour_hex: row.colourHex || '#8B1A2B',
@@ -237,6 +259,10 @@ export default function BulkProductPage() {
 
   return (
     <AdminLayout>
+      {IS_JEWELLERY && (<>
+        <datalist id="bulk-purity">{SHOP_PROFILE.puritySuggestions.map(x => <option key={x} value={x} />)}</datalist>
+        <datalist id="bulk-sizes">{SHOP_PROFILE.optionSuggestions.map(x => <option key={x} value={x} />)}</datalist>
+      </>)}
       <div className="max-w-6xl">
         <div className="page-header">
           <div>
@@ -332,6 +358,20 @@ export default function BulkProductPage() {
                       {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                   </div>
+                  {IS_JEWELLERY ? (<>
+                  <div>
+                    <label className="text-xs text-gray-600 font-medium mb-1 block">Metal</label>
+                    <select className="input" value={row.metal} onChange={e => update(row.id, 'metal', e.target.value)}>
+                      <option value="">Select...</option>
+                      {metals.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-600 font-medium mb-1 block">Purity</label>
+                    <input className="input" list="bulk-purity" value={row.purity}
+                      onChange={e => update(row.id, 'purity', e.target.value)} placeholder="22K" />
+                  </div>
+                  </>) : (<>
                   <div>
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Fabric</label>
                     <select className="input" value={row.fabric}
@@ -349,6 +389,7 @@ export default function BulkProductPage() {
                       {weaveTypes.map(w => <option key={w} value={w} />)}
                     </datalist>
                   </div>
+                  </>)}
                   <div>
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Original Price (₹) *</label>
                     <input className="input" type="number" min="0" value={row.originalPrice}
@@ -367,6 +408,28 @@ export default function BulkProductPage() {
                       onChange={e => update(row.id, 'stock', e.target.value)}
                       placeholder="10" />
                   </div>
+                  {IS_JEWELLERY ? (<>
+                  <div>
+                    <label className="text-xs text-gray-600 font-medium mb-1 block">Net Weight (g)</label>
+                    <input className="input" type="number" step="0.001" min="0" value={row.netWeight}
+                      onChange={e => update(row.id, 'netWeight', e.target.value)} placeholder="Metal only" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-600 font-medium mb-1 block">Gross Weight (g)</label>
+                    <input className="input" type="number" step="0.001" min="0" value={row.grossWeight}
+                      onChange={e => update(row.id, 'grossWeight', e.target.value)} placeholder="With stones" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-600 font-medium mb-1 block">Size (optional)</label>
+                    <input className="input" list="bulk-sizes" value={row.colour}
+                      onChange={e => update(row.id, 'colour', e.target.value)} placeholder="e.g. 2.6 — leave empty if none" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-600 font-medium mb-1 block">HUID</label>
+                    <input className="input" value={row.huid} maxLength={6} style={{ textTransform: 'uppercase' }}
+                      onChange={e => update(row.id, 'huid', e.target.value)} placeholder="6 characters" />
+                  </div>
+                  </>) : (<>
                   <div>
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Origin Region</label>
                     <input className="input" value={row.originRegion}
@@ -391,6 +454,7 @@ export default function BulkProductPage() {
                         placeholder="#8B1A2B" />
                     </div>
                   </div>
+                  </>)}
                   <div className="col-span-2">
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Description</label>
                     <textarea className="input" rows={2} style={{ resize: 'none' }}

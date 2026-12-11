@@ -12,6 +12,7 @@ import {
   Smartphone, PhoneCall, BarChart } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { SHOP_TYPE } from '@/lib/shop-text'
 
 // ─── Nav groups ───────────────────────────────────────────────────────────────
 const STORE_GROUPS = [
@@ -47,8 +48,11 @@ const STORE_GROUPS = [
       { label: 'Banners',      href: '/banners',       icon: ImgIcon,         permission: 'banners' },
       { label: 'Lookbook',     href: '/lookbook',      icon: Camera,          permission: 'banners' },
       { label: 'Occasions',    href: '/occasions',     icon: Sparkles,        permission: 'banners' },
+      // Saree / textile shops only
+      ...(SHOP_TYPE === 'textile' ? [
       { label: 'Weavers',      href: '/weavers',       icon: UserCircle2,     permission: 'pages' },
       { label: 'Fabric Guide', href: '/fabric-guide',  icon: BookOpen,        permission: 'pages' },
+      ] : []),
       { label: 'Pages',        href: '/pages',         icon: FileText,        permission: 'pages' },
     ]
   },

@@ -4,7 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { adminWrite } from '@/lib/admin-write'
 import toast from 'react-hot-toast'
-import { SHOP_PRESETS, SHOP_TEXT_OVERRIDES, SHOP_TYPES, SHOP_TYPE } from '@/lib/shop-text'
+import { SHOP_PRESETS, SHOP_TEXT_OVERRIDES, SHOP_TYPES, SHOP_TYPE, SHOP_PROFILE } from '@/lib/shop-text'
 import {
   Upload, RefreshCw, Eye, EyeOff, CheckCircle, XCircle,
   Loader2, AlertTriangle, Lock, Info, Copy, Check,
@@ -22,14 +22,18 @@ const BODY_FONTS = [
   'DM Sans','Inter','Poppins','Nunito','Lato',
   'Open Sans','Raleway','Montserrat','Source Sans 3',
 ]
+// Default colours come from the business type (lib/shop-text.ts)
 const DEFAULT_COLORS = {
-  color_primary: '#8B1A2B', color_accent: '#C9A84C',
-  color_background: '#F5EDE3', color_page_bg: '#FDFAF7',
+  color_primary: SHOP_PROFILE.palette.primary, color_accent: SHOP_PROFILE.palette.accent,
+  color_background: SHOP_PROFILE.palette.background, color_page_bg: SHOP_PROFILE.palette.pageBg,
 }
-const DEFAULT_FABRICS = [
+// The shop's materials: fabrics, or metals for jewellery shops
+const MATERIAL_KEY = SHOP_PROFILE.materialConfigKey
+const MATERIAL = SHOP_PROFILE.materialLabel
+const DEFAULT_FABRICS = SHOP_PROFILE.materialColumn === 'fabric' ? [
   'Silk','Cotton','Georgette','Chiffon','Linen','Organza',
   'Net','Crepe','Tussar','Chanderi','Satin','Velvet','Khadi','Viscose',
-]
+] : SHOP_PROFILE.materialDefaults
 
 // ─────────────────────────────────────────────────────────────
 // SETUP KEYS — stored in site_config, masked in UI
@@ -250,6 +254,7 @@ const CONFIG_GROUPS = [
     { key: 'new_arrivals_days',    label: 'New Arrivals Badge (days)' },
     { key: 'low_stock_threshold',  label: 'Low Stock Alert Threshold' },
     { key: 'default_gst_rate',     label: 'Default GST Rate (%)' },
+    { key: 'enquiry_above_amount', label: 'Online orders up to (₹) — above this, customers enquire on WhatsApp or book a store visit. Leave empty for no limit.' },
   ]},
   { title: 'Optional Pages (type true to show, leave empty to hide)', keys: [
     { key: 'page_weavers_enabled',      label: 'Our Weavers page — for saree / handloom shops (true/false)' },
@@ -418,9 +423,9 @@ const FabricsManager = ({
 }) => {
   const [newFabric, setNewFabric] = useState('')
   const fabrics: string[] = (() => {
-    try { return JSON.parse(config.fabric_types || '[]') } catch { return DEFAULT_FABRICS }
+    try { return JSON.parse(config[MATERIAL_KEY] || '[]') } catch { return DEFAULT_FABRICS }
   })()
-  const save = (list: string[]) => setConfig(p => ({ ...p, fabric_types: JSON.stringify(list) }))
+  const save = (list: string[]) => setConfig(p => ({ ...p, [MATERIAL_KEY]: JSON.stringify(list) }))
   const add = () => {
     const t = newFabric.trim()
     if (!t || fabrics.includes(t)) return
@@ -429,17 +434,17 @@ const FabricsManager = ({
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between mb-1">
-        <h2 className="font-semibold text-gray-900">Fabric Types</h2>
+        <h2 className="font-semibold text-gray-900">{MATERIAL} Types</h2>
         <button type="button" onClick={() => save(DEFAULT_FABRICS)}
           className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-700">
           <RefreshCw size={12} /> Reset defaults
         </button>
       </div>
       <p className="text-xs text-gray-500 mb-4">
-        Appear as filter chips on the shop page and fabric dropdown when adding products.
+        Appear as filter chips on the shop page and in the {MATERIAL.toLowerCase()} dropdown when adding products.
       </p>
       <div className="flex flex-wrap gap-2 mb-4 p-3 rounded-lg min-h-12" style={{ background: '#F9FAFB', border: '1px solid #E5E7EB' }}>
-        {fabrics.length === 0 && <p className="text-xs text-gray-400">No fabrics — click Reset defaults</p>}
+        {fabrics.length === 0 && <p className="text-xs text-gray-400">No {MATERIAL.toLowerCase()}s — click Reset defaults</p>}
         {fabrics.map(f => (
           <span key={f} className="flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full text-white" style={{ background: 'var(--crimson)' }}>
             {f}
@@ -450,7 +455,7 @@ const FabricsManager = ({
       <div className="flex gap-2">
         <input className="input flex-1" value={newFabric} onChange={e => setNewFabric(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }}
-          placeholder="Type fabric name e.g. Raw Silk..." style={{ height: 38 }} />
+          placeholder={SHOP_PROFILE.materialColumn === 'fabric' ? 'Type fabric name e.g. Raw Silk...' : 'Type metal name e.g. Yellow Gold...'} style={{ height: 38 }} />
         <button type="button" onClick={add} className="btn btn-primary flex-shrink-0" style={{ height: 38, padding: '0 16px' }}>+ Add</button>
       </div>
     </div>

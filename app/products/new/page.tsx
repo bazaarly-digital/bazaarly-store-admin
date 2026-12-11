@@ -5,6 +5,13 @@ import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2, Upload, X, Image as ImageIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { SHOP_PROFILE, SHOP_TYPE, materialList } from '@/lib/shop-text'
+import JewelleryFields, { EMPTY_JEWELLERY, jewelleryToRow, checkJewellery, type JewelleryValues } from '@/components/products/JewelleryFields'
+
+const IS_JEWELLERY = SHOP_TYPE === 'jewellery'
+const SIZES = SHOP_PROFILE.optionKind === 'size'
+const OPTION = SHOP_PROFILE.optionLabel
+const OPTIONS = SHOP_PROFILE.optionLabelPlural
 
 const OCCASIONS = ['Wedding','Festive','Casual','Office','Party','Religious','Daily Wear']
 const ALLOWED_IMAGE_TYPES = ['image/jpeg','image/jpg','image/png','image/webp']
@@ -22,22 +29,26 @@ export default function NewProductPage() {
   const [loading, setLoading] = useState(false)
   const [images, setImages] = useState<{ file?: File; url: string; publicId: string; isPrimary: boolean }[]>([])
   const [uploading, setUploading] = useState(false)
-  const [isSinglePiece, setIsSinglePiece] = useState(false)
+  // Jewellery: most pieces have no sizes, so start with "no sizes"
+  const [isSinglePiece, setIsSinglePiece] = useState(SIZES)
   const [singleStock, setSingleStock] = useState(1)
   const [variants, setVariants] = useState<Variant[]>([{ colour: '', colourHex: '#8B1A2B', stock: 1, sku: '', imageUrl: '' }])
   const [uploadingVariantIdx, setUploadingVariantIdx] = useState<number | null>(null)
   const [selectedOccasions, setSelectedOccasions] = useState<string[]>([])
   const [fabrics, setFabrics] = useState<string[]>(['Silk','Cotton','Georgette','Chiffon','Linen','Organza','Net','Crepe','Tussar','Chanderi','Satin','Velvet','Khadi','Viscose'])
   const weaveTypes = ['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom']
-  const [form, setForm] = useState({ name: '', slug: '', description: '', fabric: '', weaveType: '', originRegion: '', careInstructions: 'Dry clean only', blouseIncluded: false, length: '5.5', weightGrams: '', categoryId: '', originalPrice: '', salePrice: '', discountPercent: '', gstRate: '5', isFeatured: false, isBestseller: false, isActive: true, showInCatalogue: true })
+  const [form, setForm] = useState({ name: '', slug: '', description: '', fabric: '', weaveType: '', originRegion: '', careInstructions: SHOP_PROFILE.defaultCare, blouseIncluded: false, length: '5.5', weightGrams: '', categoryId: '', originalPrice: '', salePrice: '', discountPercent: '', gstRate: String(SHOP_PROFILE.defaultGstRate), isFeatured: false, isBestseller: false, isActive: true, showInCatalogue: true })
+  const [jewel, setJewel] = useState<JewelleryValues>(EMPTY_JEWELLERY)
+  const [metals, setMetals] = useState<string[]>(IS_JEWELLERY ? SHOP_PROFILE.materialDefaults : [])
   const [cloudName, setCloudName] = useState<string>('')
 
   useEffect(() => {
     supabase.from('categories').select('id,name').eq('is_active', true).then(({ data }) => setCategories(data || []))
     supabase.from('site_config').select('key,value')
-      .in('key', ['fabric_types','cloudinary_cloud_name'])
+      .in('key', ['fabric_types','cloudinary_cloud_name','metal_types'])
       .then(({ data }) => {
         data?.forEach((r: any) => {
+          if (r.key === 'metal_types' && IS_JEWELLERY) setMetals(materialList(r.value))
           if (r.key === 'fabric_types' && r.value) try { setFabrics(JSON.parse(r.value)) } catch {}
           if (r.key === 'cloudinary_cloud_name' && r.value) setCloudName(r.value)
         })
@@ -101,6 +112,7 @@ export default function NewProductPage() {
     const salePrice = form.salePrice ? Number(form.salePrice) : null
     if (origPrice <= 0) { toast.error('Original price must be greater than ₹0'); return }
     if (salePrice !== null && salePrice >= origPrice) { toast.error('Sale price must be less than original price'); return }
+    if (IS_JEWELLERY) { const msg = checkJewellery(jewel); if (msg) { toast.error(msg); return } }
 
     setLoading(true)
     const slug = form.slug || genSlug(form.name)
@@ -123,6 +135,7 @@ export default function NewProductPage() {
         gst_rate: Number(form.gstRate), is_featured: form.isFeatured,
         is_bestseller: form.isBestseller, is_active: form.isActive,
         show_in_catalogue: form.showInCatalogue,
+        ...(IS_JEWELLERY ? { ...jewelleryToRow(jewel), fabric: null, weave_type: null, origin_region: null, blouse_included: false, length: null } : {}),
       }
 
       const imagesData = images.map((img) => ({
@@ -134,6 +147,8 @@ export default function NewProductPage() {
         variantsData = [{ colour: 'Single Piece', colour_hex: '#8B1A2B', stock: singleStock, sku: `${slug}-single`, image_url: null }]
       } else {
         const validVariants = variants.filter(v => v.colour.trim())
+        // no size entered = one size (the size picker stays hidden)
+        const fallbackName = SIZES ? 'Single Piece' : 'Default'
         variantsData = validVariants.length > 0
           ? validVariants.map(v => ({
               colour: v.colour, colour_hex: v.colourHex,
@@ -141,7 +156,7 @@ export default function NewProductPage() {
               sku: v.sku || `${slug}-${v.colour.toLowerCase().replace(/\s+/g,'-')}`,
               image_url: v.imageUrl || null,
             }))
-          : [{ colour: 'Default', colour_hex: '#8B1A2B', stock: variants[0] ? Number(variants[0].stock) : 0, sku: `${slug}-default`, image_url: null }]
+          : [{ colour: fallbackName, colour_hex: '#8B1A2B', stock: variants[0] ? Number(variants[0].stock) : 0, sku: `${slug}-default`, image_url: null }]
       }
 
       // Use server API — service role key bypasses RLS that blocks browser client inserts
@@ -183,6 +198,9 @@ export default function NewProductPage() {
               <h2 className="font-semibold text-gray-900 mb-4">Basic Information</h2>
               <div className="form-grid-2">
                 <F label="Product Name *" col2><input className="input" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value, slug: '' }))} /></F>
+                {IS_JEWELLERY ? (
+                  <JewelleryFields value={jewel} onChange={setJewel} metals={metals} idPrefix="new" />
+                ) : (<>
                 <F label="Fabric Type">
                   <select className="input" value={form.fabric} onChange={e => setForm(p => ({ ...p, fabric: e.target.value }))}>
                     <option value="">Select fabric...</option>
@@ -196,6 +214,7 @@ export default function NewProductPage() {
                 <F label="Origin / Region"><input className="input" value={form.originRegion} onChange={e => setForm(p => ({ ...p, originRegion: e.target.value }))} placeholder="Kanjivaram, Tamil Nadu..." /></F>
                 <F label="Length (meters)"><input className="input" type="number" step="0.1" value={form.length} onChange={e => setForm(p => ({ ...p, length: e.target.value }))} /></F>
                 <F label="Weight (grams)"><input className="input" type="number" value={form.weightGrams} onChange={e => setForm(p => ({ ...p, weightGrams: e.target.value }))} /></F>
+                </>)}
                 <F label="Description" col2><textarea className="input" style={{ height: 100, resize: 'none' }} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} /></F>
                 <F label="Care Instructions" col2><input className="input" value={form.careInstructions} onChange={e => setForm(p => ({ ...p, careInstructions: e.target.value }))} /></F>
                 <div className="col-span-2">
@@ -205,7 +224,7 @@ export default function NewProductPage() {
                   </div>
                 </div>
                 <div className="col-span-2 flex gap-4 flex-wrap">
-                  {[['blouseIncluded','Blouse Piece Included'],['isFeatured','Featured Product'],['isBestseller','Mark as Bestseller'],['isActive','Published (Visible on store)'],['showInCatalogue','Show in Swipe Catalogue 🥻']].map(([key, label]) => (
+                  {[...(IS_JEWELLERY ? [] : [['blouseIncluded','Blouse Piece Included']]),['isFeatured','Featured Product'],['isBestseller','Mark as Bestseller'],['isActive','Published (Visible on store)'],['showInCatalogue',`Show in Swipe Catalogue ${SHOP_PROFILE.itemEmoji}`]].map(([key, label]) => (
                     <label key={key} className="flex items-center gap-2 cursor-pointer text-sm">
                       <input type="checkbox" checked={(form as any)[key]} onChange={e => setForm(p => ({ ...p, [key]: e.target.checked }))} className="w-4 h-4" style={{ accentColor: 'var(--crimson)' }} />
                       {label}
@@ -230,7 +249,7 @@ export default function NewProductPage() {
                 </F>
                 <F label="GST Rate (%)">
                   <select className="input" value={form.gstRate} onChange={e => setForm(p => ({ ...p, gstRate: e.target.value }))}>
-                    <option value="5">5%</option><option value="12">12%</option><option value="18">18%</option>
+                    {[...new Set([...SHOP_PROFILE.gstRates, Number(form.gstRate)])].sort((a, b) => a - b).map(r => <option key={r} value={String(r)}>{r}%</option>)}
                   </select>
                 </F>
               </div>
@@ -239,7 +258,7 @@ export default function NewProductPage() {
             {/* Variants / Single Piece */}
             <div className="card p-5">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold text-gray-900">Colours & Stock</h2>
+                <h2 className="font-semibold text-gray-900">{OPTIONS} & Stock</h2>
                 {/* Single piece toggle */}
                 <label className="flex items-center gap-2 cursor-pointer">
                   <button type="button"
@@ -251,13 +270,13 @@ export default function NewProductPage() {
                     <div className="absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-all"
                       style={{ left: isSinglePiece ? '22px' : '2px' }} />
                   </button>
-                  <span className="text-sm font-medium text-gray-700">Single piece (no colours)</span>
+                  <span className="text-sm font-medium text-gray-700">{SIZES ? 'No sizes (one size)' : 'Single piece (no colours)'}</span>
                 </label>
               </div>
 
               {isSinglePiece ? (
                 <div className="p-4 rounded-lg" style={{ background: '#F9FAFB', border: '1px solid #E5E7EB' }}>
-                  <p className="text-sm text-gray-600 mb-3">This product is a single piece with no colour variants.</p>
+                  <p className="text-sm text-gray-600 mb-3">{SIZES ? 'This product has no sizes to choose from.' : 'This product is a single piece with no colour variants.'}</p>
                   <div className="w-32">
                     <label className="text-xs text-gray-500 mb-1 block">Stock Quantity</label>
                     <input type="number" min="0" className="input" value={singleStock}
@@ -266,11 +285,15 @@ export default function NewProductPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <p className="text-xs text-gray-500">Upload a photo for each colour — customers will see these thumbnails to pick their colour (like Myntra).</p>
+                  <p className="text-xs text-gray-500">{SIZES
+                    ? 'Add each size you have, with its stock. Customers pick a size on the product page. Bangles: 2.2, 2.4, 2.6... Rings: 8, 10, 12...'
+                    : 'Upload a photo for each colour — customers will see these thumbnails to pick their colour (like Myntra).'}</p>
+                  {SIZES && <datalist id="size-list">{SHOP_PROFILE.optionSuggestions.map(s => <option key={s} value={s} />)}</datalist>}
                   {variants.map((v, i) => (
                     <div key={i} className="border rounded-lg p-4" style={{ borderColor: '#E5E7EB' }}>
                       <div className="flex gap-3 items-start">
-                        {/* Colour image upload */}
+                        {/* Colour image upload (colours only) */}
+                        {!SIZES && (
                         <div className="flex-shrink-0">
                           <label className="text-xs text-gray-500 mb-1 block">Colour Photo</label>
                           <div className="relative">
@@ -296,20 +319,23 @@ export default function NewProductPage() {
                             )}
                           </div>
                         </div>
+                        )}
 
                         <div className="flex-1 grid grid-cols-2 gap-3">
                           <div className="col-span-2 flex gap-3">
                             <div className="flex-1">
-                              <label className="text-xs text-gray-500 mb-1 block">Colour Name *</label>
-                              <input className="input" placeholder="e.g. Royal Red" value={v.colour}
+                              <label className="text-xs text-gray-500 mb-1 block">{SIZES ? 'Size *' : 'Colour Name *'}</label>
+                              <input className="input" placeholder={SIZES ? 'e.g. 2.6 or 12' : 'e.g. Royal Red'} list={SIZES ? 'size-list' : undefined} value={v.colour}
                                 onChange={e => setVariants(prev => prev.map((x, j) => j === i ? { ...x, colour: e.target.value } : x))} />
                             </div>
+                            {!SIZES && (
                             <div>
                               <label className="text-xs text-gray-500 mb-1 block">Swatch</label>
                               <input type="color" value={v.colourHex}
                                 onChange={e => setVariants(prev => prev.map((x, j) => j === i ? { ...x, colourHex: e.target.value } : x))}
                                 className="w-10 h-10 border rounded cursor-pointer" style={{ borderColor: '#E5E7EB', padding: 2 }} />
                             </div>
+                            )}
                           </div>
                           <div>
                             <label className="text-xs text-gray-500 mb-1 block">Stock</label>
@@ -335,7 +361,7 @@ export default function NewProductPage() {
                   <button type="button"
                     onClick={() => setVariants(prev => [...prev, { colour: '', colourHex: '#8B1A2B', stock: 1, sku: '', imageUrl: '' }])}
                     className="btn btn-secondary text-xs w-full justify-center">
-                    <Plus size={12} /> Add Another Colour
+                    <Plus size={12} /> Add Another {OPTION}
                   </button>
                 </div>
               )}

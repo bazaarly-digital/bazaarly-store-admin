@@ -4,6 +4,11 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import { Upload, Save, Download, Search, ChevronDown, ChevronUp, RefreshCw, X } from 'lucide-react'
+import { SHOP_PROFILE } from '@/lib/shop-text'
+
+// Jewellery shops keep sizes in the same place as colours
+const SIZES = SHOP_PROFILE.optionKind === 'size'
+const METAL = SHOP_PROFILE.materialColumn === 'metal'
 
 interface VariantStock {
   id: string; colour: string; colour_hex: string
@@ -53,12 +58,12 @@ export default function StockPage() {
     try {
       const { data, error } = await supabase
         .from('products')
-        .select('id, name, fabric, categories(name), product_variants(id, colour, colour_hex, stock)')
+        .select(`id, name, fabric, ${METAL ? 'metal, purity, ' : ''}categories(name), product_variants(id, colour, colour_hex, stock)`)
         .order('name')
       if (error) throw new Error(error.message)
       setProducts((data || []).map((p: any) => ({
         id: p.id, name: p.name,
-        fabric: p.fabric || '',
+        fabric: (METAL ? [p.purity, p.metal].filter(Boolean).join(' ') : p.fabric) || '',
         category: p.categories?.name || '',
         totalStock: (p.product_variants || []).reduce((s: number, v: any) => s + (v.stock || 0), 0),
         variants: (p.product_variants || []).map((v: any) => ({
@@ -118,7 +123,7 @@ export default function StockPage() {
   }
 
   const downloadTemplate = () => {
-    const rows = ['Product Name,Colour,New Stock']
+    const rows = [`Product Name,${SHOP_PROFILE.optionLabel},New Stock`]
     products.forEach(p =>
       p.variants.forEach(v => rows.push(`"${p.name}","${v.colour}",${v.stock}`))
     )
@@ -137,7 +142,7 @@ export default function StockPage() {
       if (lines.length < 2) { toast.error('CSV appears empty'); return }
       const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/"/g, ''))
       const nameIdx   = headers.findIndex(h => h.includes('name') || h.includes('product'))
-      const colourIdx = headers.findIndex(h => h.includes('colour') || h.includes('color') || h.includes('variant'))
+      const colourIdx = headers.findIndex(h => h.includes('colour') || h.includes('color') || h.includes('variant') || h.includes('size'))
       const stockIdx  = headers.findIndex(h => h.includes('stock') || h.includes('qty'))
       if (nameIdx === -1 || stockIdx === -1) {
         toast.error('CSV must have "Product Name" and "Stock" columns'); return
@@ -224,7 +229,7 @@ export default function StockPage() {
         <div className="page-header">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Stock Management</h1>
-            <p className="text-sm text-gray-500 mt-0.5">Update stock per colour variant</p>
+            <p className="text-sm text-gray-500 mt-0.5">{SIZES ? 'Update stock per size' : 'Update stock per colour variant'}</p>
           </div>
           <div className="page-header-actions">
             <button type="button" onClick={loadProducts} disabled={loading}
@@ -270,7 +275,7 @@ export default function StockPage() {
             <div className="flex gap-3 mb-4">
               <div className="relative flex-1">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input className="input pl-9 pr-8" aria-label="Search products" placeholder="Search by product, category or fabric..."
+                <input className="input pl-9 pr-8" aria-label="Search products" placeholder={`Search by product, category or ${SHOP_PROFILE.materialLabel.toLowerCase()}...`}
                   value={search} onChange={e => setSearch(e.target.value)} />
                 {search && (
                   <button type="button" onClick={() => setSearch('')}
@@ -314,7 +319,7 @@ export default function StockPage() {
                             </span>
                           )}
                           <span className="text-xs text-gray-400">
-                            {p.variants.length} colour{p.variants.length !== 1 ? 's' : ''}
+                            {p.variants.length} {SIZES ? 'size' : 'colour'}{p.variants.length !== 1 ? 's' : ''}
                           </span>
                           {p.expanded ? <ChevronUp size={15} className="text-gray-400" /> : <ChevronDown size={15} className="text-gray-400" />}
                         </div>
@@ -323,12 +328,12 @@ export default function StockPage() {
                       {p.expanded && (
                         <div className="border-t border-gray-100">
                           {p.variants.length === 0 ? (
-                            <p className="text-xs text-gray-400 px-4 py-3">No colour variants — add variants from the product editor</p>
+                            <p className="text-xs text-gray-400 px-4 py-3">{SIZES ? 'No sizes — add sizes from the product editor' : 'No colour variants — add variants from the product editor'}</p>
                           ) : p.variants.map(v => (
                             <div key={v.id} className="flex items-center gap-4 px-4 py-2.5 border-b last:border-0 border-gray-50"
                               style={{ background: v.changed ? '#FFFBEB' : 'white' }}>
-                              <div className="w-4 h-4 rounded-full border flex-shrink-0"
-                                style={{ background: v.colour_hex, borderColor: '#E5E7EB' }} />
+                              {!SIZES && <div className="w-4 h-4 rounded-full border flex-shrink-0"
+                                style={{ background: v.colour_hex, borderColor: '#E5E7EB' }} />}
                               <p className="text-sm text-gray-700 flex-1">{v.colour}</p>
                               <div className="flex items-center gap-3">
                                 <span className="text-xs text-gray-400">
@@ -422,7 +427,7 @@ export default function StockPage() {
                   <table className="w-full text-sm">
                     <thead style={{ background: 'var(--cream)' }}>
                       <tr>
-                        {['Product','Colour','New Stock','Match'].map(h => (
+                        {['Product',SHOP_PROFILE.optionLabel,'New Stock','Match'].map(h => (
                           <th key={h} className="text-left px-4 py-2 font-semibold text-gray-600 text-xs">{h}</th>
                         ))}
                       </tr>

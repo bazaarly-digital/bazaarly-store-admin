@@ -6,6 +6,7 @@ import { adminWrite } from '@/lib/admin-write'
 import { Plus, Trash2, Edit2, Check, X, Upload, GripVertical } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useConfirm } from '@/components/ui/ConfirmModal'
+import { SHOP_PROFILE } from '@/lib/shop-text'
 
 interface Occasion {
   id: string
@@ -219,7 +220,7 @@ export default function OccasionsPage() {
                 <GripVertical size={16} className="text-gray-300 flex-shrink-0" />
                 {o.image_url
                   ? <img src={o.image_url} alt={o.name} className="w-12 h-16 object-cover rounded flex-shrink-0" />
-                  : <div className="w-12 h-16 bg-gray-100 rounded flex items-center justify-center text-xl flex-shrink-0">🥻</div>
+                  : <div className="w-12 h-16 bg-gray-100 rounded flex items-center justify-center text-xl flex-shrink-0">{SHOP_PROFILE.itemEmoji}</div>
                 }
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-gray-900">{o.name}</p>

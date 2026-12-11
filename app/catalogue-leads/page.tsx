@@ -6,6 +6,7 @@ import { Search, X, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Image from 'next/image'
 import { useShopText } from '@/lib/use-shop-text'
+import { SHOP_PROFILE } from '@/lib/shop-text'
 
 const fmt     = (n: number) => '₹' + n.toLocaleString('en-IN')
 const fmtDate = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -131,7 +132,7 @@ export default function CatalogueLeadsPage() {
             </div>
           ) : rows.length === 0 ? (
             <div className="py-16 text-center">
-              <div className="text-4xl mb-4">🥻</div>
+              <div className="text-4xl mb-4">{SHOP_PROFILE.itemEmoji}</div>
               <p className="font-medium text-gray-700">
                 {search ? 'No results match your search' : 'No enquiries yet'}
               </p>
@@ -198,7 +199,7 @@ export default function CatalogueLeadsPage() {
                                   <Image src={it.image} alt={it.name} fill style={{ objectFit: 'cover', objectPosition: 'top' }} sizes="48px" />
                                 </div>
                               ) : (
-                                <div className="w-12 h-16 rounded flex-shrink-0 bg-gray-100 flex items-center justify-center text-xl">🥻</div>
+                                <div className="w-12 h-16 rounded flex-shrink-0 bg-gray-100 flex items-center justify-center text-xl">{SHOP_PROFILE.itemEmoji}</div>
                               )}
                               <div className="flex-1 min-w-0">
                                 <p className="text-sm font-medium text-gray-900 leading-tight">{it.name}</p>
