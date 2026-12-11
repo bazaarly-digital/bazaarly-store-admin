@@ -89,6 +89,13 @@ const SETUP_GROUPS = [
         help: 'Secret key used to verify payment signatures. Never share this.',
         warning: true,
       },
+      {
+        key: 'setup_razorpay_webhook_secret',
+        label: 'Razorpay Webhook Secret',
+        placeholder: 'the password you set on the Razorpay webhook',
+        secret: true,
+        help: 'Razorpay → Settings → Webhooks → Add: URL https://YOUR-STORE/api/payment-webhook, events payment.captured and order.paid, and this same secret. Saves paid orders even if the customer closes the page.',
+      },
     ],
   },
   {
