@@ -10,6 +10,12 @@ import Image from 'next/image'
 import toast from 'react-hot-toast'
 import { SHOP_PROFILE } from '@/lib/shop-text'
 
+/** Orders before prices included GST: total = subtotal − coupon + shipping + GST */
+const gstAddedOnTop = (o: any) => {
+  const n = (v: any) => Number(v) || 0
+  return n(o.total_gst) > 0 && Math.abs(n(o.subtotal) - n(o.coupon_discount) + n(o.shipping_charge) + n(o.total_gst) - n(o.total_amount)) <= 2
+}
+
 const formatPrice2 = (n: number) => '₹' + Number(n).toLocaleString('en-IN')
 
 const STATUS_COLORS: Record<string, string> = {
@@ -330,10 +336,16 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                   </div>
                 )}
                 <div className="flex justify-between"><span className="text-gray-500">Shipping</span><span>{order.shipping_charge > 0 ? formatPrice2(order.shipping_charge) : 'FREE'}</span></div>
+                {/* Older orders added GST on top; newer orders include it in the prices */}
+                {gstAddedOnTop(order) && (
                 <div className="flex justify-between"><span className="text-gray-500">GST</span><span>{formatPrice2(order.total_gst)}</span></div>
+                )}
                 <div className="flex justify-between font-semibold border-t pt-2" style={{ borderColor: '#F3F4F6' }}>
                   <span>Total</span><span style={{ color: 'var(--crimson)' }}>{formatPrice2(order.total_amount)}</span>
                 </div>
+                {!gstAddedOnTop(order) && Number(order.total_gst) > 0 && (
+                <div className="flex justify-between text-xs"><span className="text-gray-500">Includes GST</span><span>{formatPrice2(order.total_gst)}</span></div>
+                )}
                 <div className="flex justify-between text-xs"><span className="text-gray-500">Method</span><span className="uppercase font-medium">{order.payment_method}</span></div>
                 <div className="flex justify-between text-xs">
                   <span className="text-gray-500">Payment</span>
