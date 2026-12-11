@@ -56,14 +56,9 @@ const SETUP_GROUPS = [
         secret: true,
         help: 'Safe to use in browser. Controls public access via RLS.',
       },
-      {
-        key: 'setup_supabase_service_role_key',
-        label: 'Supabase Service Role Key',
-        placeholder: 'eyJhbGci...',
-        secret: true,
-        help: '⚠️ This key bypasses all Row Level Security. Never share it publicly. Used only in server-side API routes.',
-        warning: true,
-      },
+      // The Service Role Key is deliberately NOT stored here. It bypasses all
+      // Row Level Security, and the app needs it before it can read this table
+      // anyway. Set SUPABASE_SERVICE_ROLE_KEY in Vercel → Settings → Environment Variables.
     ],
   },
   {
@@ -773,7 +768,7 @@ export default function ConfigPage() {
                 These keys are read by your storefront and admin panel at runtime from the Supabase database.
                 The app checks this table on every relevant API call, so changes here take effect immediately — no redeployment needed.
                 Secret fields are masked in this UI but stored as plain text in your Supabase <code className="bg-gray-100 px-1 rounded">site_config</code> table.
-                Make sure your Supabase project has Row Level Security enabled and only superadmin roles can access this config page.
+                Run <code className="bg-gray-100 px-1 rounded">supabase/security-fix.sql</code> (in the storefront repo) so the public can never read secret keys. The Supabase Service Role Key must be set only in Vercel environment variables, never here.
               </p>
             </div>
           </div>
