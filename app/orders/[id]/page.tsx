@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import toast from 'react-hot-toast'
 import { SHOP_PROFILE } from '@/lib/shop-text'
+import { callStore } from '@/lib/call-store'
 
 /** Orders before prices included GST: total = subtotal − coupon + shipping + GST */
 const gstAddedOnTop = (o: any) => {
@@ -136,50 +137,32 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         (status === 'return_approved' && order.status === 'return_requested')
 
       if (shouldRestoreStock && items.length > 0) {
-        try {
-          const { data: cfgData } = await supabase.from('site_config').select('value').eq('key', 'setup_internal_api_secret').maybeSingle()
-          const secret = (cfgData as any)?.value || process.env.INTERNAL_API_SECRET || ''
-          const sfUrl = (await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()).data?.value || ''
-          if (sfUrl) {
-            await fetch(`${sfUrl}/api/update-stock`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
-              body: JSON.stringify({
-                type: 'restore',
-                items: items.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
-              }),
-            })
-            toast.success(status === 'cancelled' ? 'Stock restored ✓' : 'Stock restored after return ✓')
-          }
-        } catch {}
+        // Through the admin server (browsers block calling the store directly)
+        const r = await callStore('update-stock', {
+          type: 'restore',
+          items: items.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
+        })
+        if (r.ok) toast.success(status === 'cancelled' ? 'Stock restored ✓' : 'Stock restored after return ✓')
+        else toast.error('Stock could not be restored: ' + r.error + ' — please update stock manually')
       }
 
       // Send customer email for every meaningful status change
       const emailStatuses = ['shipped', 'delivered', 'cancelled', 'return_approved']
       if (emailStatuses.includes(status) && order.profiles?.email) {
-        try {
-          const sfUrl2 = (await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()).data?.value || ''
-          if (sfUrl2) {
-            fetch(`${sfUrl2}/api/send-email`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                type: 'order_status_update',
-                customerEmail: order.profiles?.email || '',
-                newStatus: status,
-                trackingId: trackingId || '',
-                courierName: courierName || '',
-                order: {
-                  id: params.id,
-                  order_number: order.order_number || '',
-                  total_amount: order.total_amount || 0,
-                },
-              }),
-            }).catch(() => {})
-            if (['shipped','delivered','cancelled','return_approved'].includes(status))
-              toast.success('Status saved · Customer email sent')
-          }
-        } catch {}
+        const r = await callStore('send-email', {
+          type: 'order_status_update',
+          customerEmail: order.profiles?.email || '',
+          newStatus: status,
+          trackingId: trackingId || '',
+          courierName: courierName || '',
+          order: {
+            id: params.id,
+            order_number: order.order_number || '',
+            total_amount: order.total_amount || 0,
+          },
+        })
+        if (r.ok) toast.success('Customer email sent')
+        else toast.error('Customer email not sent: ' + r.error)
       }
 
       // Also send WhatsApp when shipped (if opted in)

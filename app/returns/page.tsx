@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import { useConfirm } from '@/components/ui/ConfirmModal'
 import { Package, CheckCircle, XCircle, Clock, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
+import { callStore } from '@/lib/call-store'
 
 type TabType = 'pending' | 'approved' | 'rejected'
 
@@ -91,64 +92,39 @@ export default function ReturnsPage() {
     if (!res.ok) { const d = await res.json(); toast.error('Update failed: ' + (d.error || 'Unknown error')); return }
 
     // Restore stock automatically when return is approved
+    // (through the admin server: browsers block calling the store directly)
+    const returnOrder = returns.find(r => r.id === id)
     if (isApprove) {
-      try {
-        const returnOrder = returns.find(r => r.id === id)
-        const orderItems = returnOrder?.order_items || []
-        if (orderItems.length > 0) {
-          const { data: cfgData } = await supabase.from('site_config').select('value').eq('key', 'setup_internal_api_secret').maybeSingle()
-          const secret = (cfgData as any)?.value || ''
-          const { data: sfData } = await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()
-          const sfUrl = (sfData as any)?.value || ''
-          if (sfUrl && secret) {
-            const res = await fetch(`${sfUrl}/api/update-stock`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-internal-secret': secret },
-              body: JSON.stringify({
-                type: 'restore',
-                items: orderItems.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
-              }),
-            })
-            if (res.ok) toast.success('Return approved & stock restored ✓')
-            else toast.success('Return approved (stock restore may need manual update)')
-          } else {
-            toast.success('Return approved (configure site URL in Config to auto-restore stock)')
-          }
-        } else {
-          toast.success('Return approved')
-        }
-      } catch {
-        toast.success('Return approved (stock restore failed — check manually)')
+      const orderItems = returnOrder?.order_items || []
+      if (orderItems.length > 0) {
+        const r = await callStore('update-stock', {
+          type: 'restore',
+          items: orderItems.map((i: any) => ({ product_id: i.product_id, colour: i.colour, quantity: i.quantity })),
+        })
+        if (r.ok) toast.success('Return approved & stock restored ✓')
+        else toast.error('Return approved, but stock could not be restored: ' + r.error + ' — please update stock manually')
+      } else {
+        toast.success('Return approved')
       }
     } else {
       toast.success('Return rejected')
     }
 
     // Send customer email notification for approve/reject
-    try {
-      const returnOrder = returns.find(r => r.id === id)
-      const customerEmail = returnOrder?.profiles?.email
-      if (customerEmail) {
-        const { data: sfData } = await supabase.from('site_config').select('value').eq('key', 'setup_site_url').maybeSingle()
-        const sfUrl = (sfData as any)?.value || ''
-        if (sfUrl) {
-          fetch(`${sfUrl}/api/send-email`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              type: 'order_status_update',
-              customerEmail,
-              newStatus,
-              order: {
-                id,
-                order_number: returnOrder?.order_number || '',
-                total_amount: returnOrder?.total_amount || 0,
-              },
-            }),
-          }).catch(() => {})
-        }
-      }
-    } catch {}
+    const customerEmail = returnOrder?.profiles?.email
+    if (customerEmail) {
+      const r = await callStore('send-email', {
+        type: 'order_status_update',
+        customerEmail,
+        newStatus,
+        order: {
+          id,
+          order_number: returnOrder?.order_number || '',
+          total_amount: returnOrder?.total_amount || 0,
+        },
+      })
+      if (!r.ok) toast.error('Customer email not sent: ' + r.error)
+    }
 
     // Remove from current tab list and refresh counts
     setReturns(prev => prev.filter(r => r.id !== id))
