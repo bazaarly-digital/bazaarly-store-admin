@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { adminWrite } from '@/lib/admin-write'
 import toast from 'react-hot-toast'
+import { SHOP_PRESETS, SHOP_TEXT_OVERRIDES, SHOP_TYPES, normaliseShopType } from '@/lib/shop-text'
 import {
   Upload, RefreshCw, Eye, EyeOff, CheckCircle, XCircle,
   Loader2, AlertTriangle, Lock, Info, Copy, Check,
@@ -266,7 +267,7 @@ const CONFIG_GROUPS = [
     { key: 'catalogue_occasion_eyebrow',     label: 'Occasion Screen Eyebrow (e.g. Curated for you)' },
     { key: 'catalogue_occasion_heading',     label: 'Occasion Screen Heading (e.g. What are you shopping for?)' },
     { key: 'catalogue_occasion_subtext',     label: 'Occasion Screen Subtext' },
-    { key: 'catalogue_occasion_browse_all',  label: 'Browse All Sarees Link Text' },
+    { key: 'catalogue_occasion_browse_all',  label: 'Browse All Link Text' },
     { key: 'catalogue_wishlist_title',       label: 'Wishlist Screen Title (e.g. Your Shortlist)' },
     { key: 'catalogue_wishlist_empty_title', label: 'Wishlist Empty State Title' },
     { key: 'catalogue_wishlist_empty_body',  label: 'Wishlist Empty State Body' },
@@ -343,6 +344,73 @@ const StatusBadge = ({ filled }: { filled: boolean }) =>
   )
 
 // Fabric manager
+// Shop type picker + wording overrides. Empty fields use the shop type's default,
+// shown in grey as the hint. Lists: one per line or separated by commas.
+const WORDING_FIELDS: { key: string; label: string; long?: boolean }[] = [
+  { key: 'text_collection',       label: 'What you sell, in general (e.g. sarees / jewellery)' },
+  { key: 'text_item_singular',    label: 'One item (e.g. saree / piece)' },
+  { key: 'text_item_plural',      label: 'Several items (e.g. sarees / pieces)' },
+  { key: 'text_store_blurb',      label: 'Short shop description (footer, Google)', long: true },
+  { key: 'text_seo_summary',      label: 'One line for Google: what you sell', long: true },
+  { key: 'text_seo_keywords',     label: 'Google keywords (comma separated)', long: true },
+  { key: 'text_category_suffix',  label: 'Word after a category name in titles (e.g. Sarees; type a space for none)' },
+  { key: 'text_marquee',          label: 'Homepage scrolling strip (comma separated)' },
+  { key: 'text_authentic_line',   label: 'Trust line on homepage' },
+  { key: 'text_authentic_short',  label: 'Trust badge (short)' },
+  { key: 'text_promise_heading',  label: 'Homepage promise heading' },
+  { key: 'text_promise_text',     label: 'Homepage promise text', long: true },
+  { key: 'text_story_heading',    label: 'Homepage story heading' },
+  { key: 'text_story_text1',      label: 'Homepage story, paragraph 1 ({name} = shop name)', long: true },
+  { key: 'text_story_text2',      label: 'Homepage story, paragraph 2', long: true },
+  { key: 'text_popular_searches', label: 'Popular searches (comma separated)' },
+  { key: 'text_search_hint',      label: 'Search box hint' },
+  { key: 'text_cart_empty_line',  label: 'Empty cart line' },
+  { key: 'text_community_line',   label: 'Sign-up page line' },
+  { key: 'text_love_line',        label: 'Delivered message (page and email)' },
+  { key: 'text_lookbook_intro',   label: 'Lookbook page intro', long: true },
+  { key: 'text_hero_heading',     label: 'Homepage banner heading, when a banner has none (plain part)' },
+  { key: 'text_hero_heading_italic', label: 'Homepage banner heading, gold italic part' },
+  { key: 'text_newsletter_heading', label: 'Newsletter sign-up heading (footer)' },
+]
+
+const ShopWordingCard = ({ config, setConfig }: {
+  config: Record<string, string>
+  setConfig: React.Dispatch<React.SetStateAction<Record<string, string>>>
+}) => {
+  const type = normaliseShopType(config.shop_type)
+  const preset: any = SHOP_PRESETS[type]
+  const hint = (key: string) => {
+    const v = preset[SHOP_TEXT_OVERRIDES[key]]
+    return Array.isArray(v) ? v.join(', ') : String(v ?? '')
+  }
+  return (
+    <div className="card p-5">
+      <h2 className="font-semibold text-gray-900 mb-1">Shop Type & Wording</h2>
+      <p className="text-xs text-gray-500 mb-4">
+        The shop type fills in all the wording on the store (homepage, search, Google, emails).
+        Change any line below; leave it empty to use the default shown in grey.
+      </p>
+      <label className="text-xs text-gray-600 font-medium mb-1 block">Shop type</label>
+      <select className="input mb-4" value={type}
+        onChange={e => setConfig(p => ({ ...p, shop_type: e.target.value }))}>
+        {SHOP_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+      </select>
+      <div className="space-y-3">
+        {WORDING_FIELDS.map(({ key, label, long }) => (
+          <div key={key}>
+            <label className="text-xs text-gray-600 font-medium mb-1 block">{label}</label>
+            {long
+              ? <textarea className="input" rows={2} placeholder={hint(key)} value={config[key] || ''}
+                  onChange={e => setConfig(p => ({ ...p, [key]: e.target.value }))} />
+              : <input className="input" placeholder={hint(key)} value={config[key] || ''}
+                  onChange={e => setConfig(p => ({ ...p, [key]: e.target.value }))} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const FabricsManager = ({
   config, setConfig,
 }: {
@@ -890,6 +958,7 @@ export default function ConfigPage() {
                 ))}
               </div>
             </div>
+            <ShopWordingCard config={config} setConfig={setConfig} />
           </div>
         )}
 

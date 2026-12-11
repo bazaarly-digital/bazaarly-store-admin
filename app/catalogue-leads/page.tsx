@@ -5,12 +5,14 @@ import { supabase } from '@/lib/supabase'
 import { Search, X, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Image from 'next/image'
+import { useShopText } from '@/lib/use-shop-text'
 
 const fmt     = (n: number) => '₹' + n.toLocaleString('en-IN')
 const fmtDate = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' })
 const PAGE    = 30
 
 export default function CatalogueLeadsPage() {
+  const shopText = useShopText()
   const [rows,    setRows]    = useState<any[]>([])
   const [total,   setTotal]   = useState(0)
   const [loading, setLoading] = useState(true)
@@ -163,7 +165,7 @@ export default function CatalogueLeadsPage() {
                       {/* Wishlist summary */}
                       <div className="hidden sm:block text-right flex-shrink-0">
                         <p className="text-sm font-semibold text-gray-900">{fmt(rowTotal)}</p>
-                        <p className="text-xs text-gray-400">{items.length} saree{items.length !== 1 ? 's' : ''}</p>
+                        <p className="text-xs text-gray-400">{items.length} {items.length !== 1 ? shopText.itemPlural : shopText.itemSingular}</p>
                       </div>
 
                       {/* Actions */}
@@ -187,7 +189,7 @@ export default function CatalogueLeadsPage() {
                     {/* Expanded wishlist */}
                     {isOpen && items.length > 0 && (
                       <div className="px-5 pb-4" style={{ background: '#FAFAFA' }}>
-                        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Shortlisted sarees</p>
+                        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Shortlisted {shopText.itemPlural}</p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {items.map((it: any, i: number) => (
                             <div key={it.id || i} className="flex items-center gap-3 bg-white rounded-lg border p-2.5" style={{ borderColor: '#E5E7EB' }}>
@@ -207,7 +209,7 @@ export default function CatalogueLeadsPage() {
                           ))}
                         </div>
                         <div className="mt-3 flex justify-between items-center border-t pt-3" style={{ borderColor: '#E5E7EB' }}>
-                          <span className="text-sm text-gray-500">{items.length} saree{items.length !== 1 ? 's' : ''}</span>
+                          <span className="text-sm text-gray-500">{items.length} {items.length !== 1 ? shopText.itemPlural : shopText.itemSingular}</span>
                           <span className="font-bold text-gray-900">{fmt(rowTotal)}</span>
                         </div>
                       </div>

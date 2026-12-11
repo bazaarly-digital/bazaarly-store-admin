@@ -6,6 +6,7 @@ import { adminWrite } from '@/lib/admin-write'
 import { Plus, Trash2, Edit2, Check, X, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useConfirm } from '@/components/ui/ConfirmModal'
+import { useShopText } from '@/lib/use-shop-text'
 
 interface LookbookPhoto {
   id: string
@@ -17,6 +18,7 @@ interface LookbookPhoto {
 }
 
 export default function LookbookPage() {
+  const shopText = useShopText()
   const [photos, setPhotos] = useState<LookbookPhoto[]>([])
   const [loading, setLoading] = useState(true)
   const [cloudName, setCloudName] = useState('')
@@ -143,7 +145,7 @@ export default function LookbookPage() {
           <div className="card p-12 text-center text-gray-400">
             <p className="text-2xl mb-3">📸</p>
             <p className="text-lg font-medium mb-1">No lookbook photos yet</p>
-            <p className="text-sm">Add styled photos to showcase your sarees beautifully</p>
+            <p className="text-sm">Add styled photos to showcase your {shopText.collection} beautifully</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">

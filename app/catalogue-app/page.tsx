@@ -4,11 +4,13 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { PhoneCall, Users, ShoppingBag, TrendingUp, ExternalLink, RefreshCw } from 'lucide-react'
 import Link from 'next/link'
+import { useShopText } from '@/lib/use-shop-text'
 
 const fmt = (n: number) => '₹' + n.toLocaleString('en-IN')
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })
 
 export default function CatalogueAppPage() {
+  const shopText = useShopText()
   const [stats, setStats]   = useState({ total: 0, today: 0, thisWeek: 0, totalValue: 0 })
   const [recent, setRecent] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -153,7 +155,7 @@ export default function CatalogueAppPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-gray-900 text-sm">{row.name}</p>
-                      <p className="text-xs text-gray-400">{row.phone} · {items.length} saree{items.length !== 1 ? 's' : ''}</p>
+                      <p className="text-xs text-gray-400">{row.phone} · {items.length} {items.length !== 1 ? shopText.itemPlural : shopText.itemSingular}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <p className="text-sm font-semibold text-gray-900">{fmt(total)}</p>

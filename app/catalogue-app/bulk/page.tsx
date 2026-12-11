@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import { Upload, X, Save, Plus, Image as ImageIcon, AlertCircle, Smartphone } from 'lucide-react'
+import { useShopText } from '@/lib/use-shop-text'
 
 const OCCASIONS = ['Wedding','Festive','Casual','Office','Party','Religious','Daily Wear']
 const DEFAULT_WEAVE_TYPES = ['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom']
@@ -47,6 +48,7 @@ const emptyProduct = (): BulkProduct => ({
 const MAX_BULK_ROWS = 20
 
 export default function CatalogueBulkAddPage() {
+  const shopText = useShopText()
   const [rows, setRows]           = useState<BulkProduct[]>([emptyProduct()])
   const [categories, setCategories] = useState<any[]>([])
   const [saving, setSaving]       = useState(false)
@@ -245,7 +247,7 @@ export default function CatalogueBulkAddPage() {
         <div className="page-header">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Bulk Add to Catalogue</h1>
-            <p className="text-sm text-gray-500 mt-0.5">Add multiple sarees at once — each is published straight to the swipe catalogue</p>
+            <p className="text-sm text-gray-500 mt-0.5">Add multiple {shopText.itemPlural} at once — each is published straight to the swipe catalogue</p>
           </div>
           <div className="page-header-actions">
             <button type="button" onClick={addRow} className="btn btn-secondary flex items-center gap-2">
@@ -264,7 +266,7 @@ export default function CatalogueBulkAddPage() {
           <Smartphone size={18} style={{ color: '#C9A84C' }} className="flex-shrink-0 mt-0.5" />
           <p className="text-sm text-gray-600">
             Every product created here is automatically marked <strong>Show in Catalogue</strong>. Pick one or more
-            occasions per row so each saree appears under the right occasion screen in the swipe catalogue.
+            occasions per row so each {shopText.itemSingular} appears under the right occasion screen in the swipe catalogue.
           </p>
         </div>
 
@@ -288,7 +290,7 @@ export default function CatalogueBulkAddPage() {
             <div key={row.id} className="card p-5"
               style={{ borderColor: row.error ? '#FCA5A5' : undefined, borderWidth: row.error ? 1 : undefined }}>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-gray-700">Saree #{idx + 1}</h3>
+                <h3 className="font-semibold text-gray-700">{shopText.itemSingular.charAt(0).toUpperCase() + shopText.itemSingular.slice(1)} #{idx + 1}</h3>
                 {rows.length > 1 && (
                   <button type="button" onClick={() => removeRow(row.id)}
                     className="text-gray-400 hover:text-red-500">
@@ -336,7 +338,7 @@ export default function CatalogueBulkAddPage() {
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Product Name *</label>
                     <input className="input" value={row.name}
                       onChange={e => update(row.id, 'name', e.target.value)}
-                      placeholder="e.g. Kanjivaram Silk Saree" />
+                      placeholder={shopText.examples.productName} />
                   </div>
                   <div>
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Category *</label>
@@ -456,7 +458,7 @@ export default function CatalogueBulkAddPage() {
             disabled={saving || filledCount === 0}
             className="btn btn-primary flex items-center gap-2 flex-1 justify-center">
             <Save size={15} />
-            {saving ? 'Adding to Catalogue...' : `Add ${filledCount} Saree${filledCount !== 1 ? 's' : ''} to Catalogue`}
+            {saving ? 'Adding to Catalogue...' : `Add ${filledCount} ${filledCount !== 1 ? shopText.itemPlural : shopText.itemSingular} to Catalogue`}
           </button>
         </div>
       </div>

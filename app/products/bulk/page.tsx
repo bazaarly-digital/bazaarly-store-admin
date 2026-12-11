@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import { Upload, X, Save, Plus, Image as ImageIcon, AlertCircle } from 'lucide-react'
+import { useShopText } from '@/lib/use-shop-text'
 
 const OCCASIONS = ['Wedding','Festive','Casual','Office','Party','Religious','Daily Wear']
 const DEFAULT_WEAVE_TYPES = ['Kanjivaram','Banarasi','Chanderi','Tant','Patola','Sambalpuri','Ikkat','Jamdani','Phulkari','Gadwal','Paithani','Maheshwari','Bhagalpuri','Pochampally','Kasavu','Narayanpet','Handloom','Powerloom']
@@ -45,6 +46,7 @@ const emptyProduct = (): BulkProduct => ({
 })
 
 export default function BulkProductPage() {
+  const shopText = useShopText()
   const [rows, setRows]           = useState<BulkProduct[]>([emptyProduct()])
   const [categories, setCategories] = useState<any[]>([])
   const [saving, setSaving]       = useState(false)
@@ -320,7 +322,7 @@ export default function BulkProductPage() {
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Product Name *</label>
                     <input className="input" value={row.name}
                       onChange={e => update(row.id, 'name', e.target.value)}
-                      placeholder="e.g. Kanjivaram Silk Saree" />
+                      placeholder={shopText.examples.productName} />
                   </div>
                   <div>
                     <label className="text-xs text-gray-600 font-medium mb-1 block">Category *</label>

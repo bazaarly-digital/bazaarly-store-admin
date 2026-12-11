@@ -6,6 +6,7 @@ import { adminWrite } from '@/lib/admin-write'
 import { Plus, Trash2, Edit2, Check, X, Zap, Package, Upload, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useConfirm } from '@/components/ui/ConfirmModal'
+import { useShopText } from '@/lib/use-shop-text'
 
 interface FlashSale { id: string; title: string; description: string; starts_at: string; ends_at: string; is_active: boolean; banner_image: string }
 interface SaleProduct { id: string; flash_sale_id: string; product_id: string | null; sale_name: string; sale_description: string; sale_image_url: string; original_price: number; sale_price: number; stock_quantity: number; is_standalone: boolean; products?: { name: string; images?: any[] } }
@@ -14,6 +15,7 @@ interface CatalogueProduct { id: string; name: string; original_price: number; s
 type Tab = 'sales' | 'products'
 
 export default function FlashSalesPage() {
+  const shopText = useShopText()
   const [sales, setSales] = useState<FlashSale[]>([])
   const [activeSaleId, setActiveSaleId] = useState<string | null>(null)
   const [saleProducts, setSaleProducts] = useState<SaleProduct[]>([])
@@ -173,7 +175,7 @@ export default function FlashSalesPage() {
                   </div>
                 )}
                 <div><label className="label">Sale Title *</label><input className="input" value={saleForm.title} onChange={e => setSaleForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Diwali Mega Sale" /></div>
-                <div><label className="label">Description</label><input className="input" value={saleForm.description} onChange={e => setSaleForm(f => ({ ...f, description: e.target.value }))} placeholder="e.g. Up to 40% off on select sarees" /></div>
+                <div><label className="label">Description</label><input className="input" value={saleForm.description} onChange={e => setSaleForm(f => ({ ...f, description: e.target.value }))} placeholder={shopText.examples.saleDescription} /></div>
                 <div className="grid grid-cols-2 gap-4">
                   <div><label className="label">Start Date & Time *</label><input type="datetime-local" className="input" value={saleForm.starts_at} onChange={e => setSaleForm(f => ({ ...f, starts_at: e.target.value }))} /></div>
                   <div><label className="label">End Date & Time *</label><input type="datetime-local" className="input" value={saleForm.ends_at} onChange={e => setSaleForm(f => ({ ...f, ends_at: e.target.value }))} /></div>
@@ -277,7 +279,7 @@ export default function FlashSalesPage() {
                       </div>
                     ) : (
                       <>
-                        <div><label className="label">Product Name *</label><input className="input" value={productForm.sale_name} onChange={e => setProductForm(f => ({ ...f, sale_name: e.target.value }))} placeholder="e.g. Mystery Silk Bundle" /></div>
+                        <div><label className="label">Product Name *</label><input className="input" value={productForm.sale_name} onChange={e => setProductForm(f => ({ ...f, sale_name: e.target.value }))} placeholder={shopText.examples.productName} /></div>
                         <div><label className="label">Description</label><textarea className="input" rows={2} value={productForm.sale_description} onChange={e => setProductForm(f => ({ ...f, sale_description: e.target.value }))} /></div>
                         <div>
                           <label className="label">Image</label>

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { adminWrite } from '@/lib/admin-write'
 import Image from 'next/image'
 import { useConfirm } from '@/components/ui/ConfirmModal'
+import { useShopText } from '@/lib/use-shop-text'
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 
@@ -23,7 +24,9 @@ interface FormProps {
   onSave: () => void; onReset: () => void; onUpload: (f: File) => void
   saving: boolean
 }
-const CategoryForm = ({ form, editId, uploading, fileRef, setForm, onSave, onReset, onUpload, saving }: FormProps) => (
+const CategoryForm = ({ form, editId, uploading, fileRef, setForm, onSave, onReset, onUpload, saving }: FormProps) => {
+  const shopText = useShopText()
+  return (
   <div className="card p-5 mb-5 border-2" style={{ borderColor: 'var(--crimson)' }}>
     <h3 className="font-semibold text-gray-900 mb-4">{editId ? 'Edit Category' : 'New Category'}</h3>
     <div className="form-grid-2">
@@ -31,7 +34,7 @@ const CategoryForm = ({ form, editId, uploading, fileRef, setForm, onSave, onRes
         <label className="text-xs text-gray-600 mb-1 block font-medium">Name *</label>
         <input className="input" value={form.name} autoFocus
           onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-          placeholder="e.g. Silk Sarees" />
+          placeholder={shopText.examples.categoryName} />
       </div>
       <div>
         <label className="text-xs text-gray-600 mb-1 block font-medium">Slug</label>
@@ -92,6 +95,7 @@ const CategoryForm = ({ form, editId, uploading, fileRef, setForm, onSave, onRes
     </div>
   </div>
 )
+}
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<any[]>([])
