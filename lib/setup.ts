@@ -72,8 +72,9 @@ export const STEPS: StepDef[] = [
   { id: 'policies', title: 'Policies & About us', short: 'Policies', required: true,
     keys: ['about_content', 'shipping_content', 'policy_content', 'privacy_content', 'terms_content'],
     intro: 'Razorpay and the law require these pages before you can take online payments. Start from our ready-made text, read it, and change anything that does not fit your shop.' },
-  { id: 'review', title: 'Review & open', short: 'Open', required: false, keys: [],
-    intro: 'Check everything, then open your store to customers.' },
+  // id stays 'review' so progress saved by earlier versions still matches
+  { id: 'review', title: 'Go live', short: 'Go live', required: false, keys: [],
+    intro: 'The last step. Every earlier step must be finished; then switch to live payments and open your store. After this, the only thing left is adding your products.' },
 ]
 
 // ── Field checks ───────────────────────────────────────────────────
@@ -316,14 +317,40 @@ export function policyTitle(key: PolicyKey): string {
   return POLICY_PAGES.find(p => p.key === key)!.title
 }
 
+// ── Go live ────────────────────────────────────────────────────────
+/** Steps that must be finished before Go live: all of them, optional ones
+ *  included (an optional step counts once it is saved or skipped), so that
+ *  after opening the only thing left is adding products. */
+export function stepsBeforeGoLive(cfg: Cfg): StepDef[] {
+  const done = readProgress(cfg).done
+  return STEPS.filter(s => s.id !== 'review' && !done.includes(s.id))
+}
+export const LIVE_KEY_ID = /^rzp_live_[A-Za-z0-9]{6,}$/
+export function hasLiveKeys(cfg: Cfg): boolean {
+  return LIVE_KEY_ID.test(t(cfg.setup_razorpay_key_id)) && t(cfg.setup_razorpay_key_secret).length > 0
+}
+/** Checks on the live-key boxes of the Go live screen */
+export function liveKeyProblems(keyId: string, secret: string): Record<string, string> {
+  const e: Record<string, string> = {}
+  const id = t(keyId)
+  if (!id) e.live_key_id = 'Required'
+  else if (id.startsWith('rzp_test_')) e.live_key_id = 'This is a test key. Use the live key — it starts with rzp_live_'
+  else if (!LIVE_KEY_ID.test(id)) e.live_key_id = 'A live Key ID starts with rzp_live_'
+  if (!t(secret)) e.live_key_secret = 'Required'
+  return e
+}
+/** Accounts ticked for removal by default on Go live: Bazaarly helper accounts */
+export function isBazaarlyHelper(email: string): boolean {
+  return /bazaarly/i.test(String(email || ''))
+}
+
 // ── Launch checklist (dashboard, after setup) ──────────────────────
-export interface ChecklistCounts { products: number; bannersWithImage: number; orders: number }
+// Everything except products is done before Go live, so that is all that is left.
+export interface ChecklistCounts { products: number }
 export function checklist(cfg: Cfg, n: ChecklistCounts) {
-  return [
-    { id: 'products', label: 'Add your first products', done: n.products > 0, href: '/products/new' },
-    { id: 'banner', label: 'Upload a homepage banner photo', done: n.bannersWithImage > 0, href: '/banners' },
-    { id: 'test-order', label: 'Place a test order (log in on your store to preview it)', done: n.orders > 0, href: '' },
-    { id: 'razorpay-live', label: 'Switch Razorpay to live keys (rzp_live_…)', done: t(cfg.setup_razorpay_key_id).startsWith('rzp_live_'), href: '/setup?step=payments' },
-    { id: 'open', label: 'Open your store to customers', done: !isComingSoon(cfg), href: '/setup?step=review' },
+  const items = [
+    { id: 'products', label: 'Add your products', done: n.products > 0, href: '/products/new' },
   ]
+  if (isComingSoon(cfg)) items.unshift({ id: 'open', label: 'Go live — open your store to customers', done: false, href: '/setup?step=review' })
+  return items
 }

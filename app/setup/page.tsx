@@ -9,11 +9,11 @@ import { SHOP_TYPE, SHOP_TYPES, SHOP_PRESETS, SHOP_PROFILE } from '@/lib/shop-te
 import {
   STEPS, Cfg, LAUNCH_KEY, PROGRESS_KEY, readProgress, isComingSoon, validateStep, passwordProblem,
   cleanForSave, suggestShortName, normaliseIndianMobile, POLICY_PAGES, PolicyKey, policyTemplate,
-  policyTitle, htmlText,
+  policyTitle, htmlText, stepsBeforeGoLive, hasLiveKeys, liveKeyProblems, isBazaarlyHelper,
 } from '@/lib/setup'
 import {
   Check, CheckCircle, Circle, Loader2, Eye, EyeOff, ChevronLeft, ChevronRight, Upload,
-  AlertTriangle, Copy, ExternalLink, Store, Lock, Info,
+  AlertTriangle, Copy, ExternalLink, Store, Lock, Info, Rocket,
 } from 'lucide-react'
 
 const ADMIN_ROLES = ['superadmin', 'admin', 'manager']
@@ -118,6 +118,11 @@ function SetupInner() {
   const [uploading, setUploading] = useState(false)
   const [team, setTeam] = useState<{ id: string; email: string; full_name: string; role: string }[]>([])
   const [policyOpen, setPolicyOpen] = useState<PolicyKey | null>(null)
+  // Go live screen
+  const [live, setLive] = useState({ keyId: '', secret: '', webhook: '' })
+  const [liveTest, setLiveTest] = useState<{ state: TestState; keys: string; msg?: string }>({ state: 'idle', keys: '' })
+  const [changeLiveKeys, setChangeLiveKeys] = useState(false)
+  const [removeIds, setRemoveIds] = useState<string[]>([])
 
   const step = STEPS[stepIdx]
   const progress = readProgress(saved)
@@ -146,6 +151,7 @@ function SetupInner() {
       for (const [k, v] of Object.entries(STARTING_VALUES)) if (!draft[k]) draft[k] = v
       setD(draft)
       setTeam((staff as any[]) || [])
+      setRemoveIds(((staff as any[]) || []).filter(m => m.id !== user.id && isBazaarlyHelper(m.email)).map(m => m.id))
       const p = readProgress(c)
       const wanted = STEPS.findIndex(s => s.id === params.get('step'))
       const firstOpen = STEPS.findIndex(s => s.id !== 'review' && !p.done.includes(s.id))
@@ -268,31 +274,76 @@ function SetupInner() {
     setUploading(false)
   }
 
-  // ── Open the store / finish ──
-  const missingRequired = STEPS.filter(s => s.required && !progress.done.includes(s.id))
-  const finish = async (open: boolean) => {
-    if (open && missingRequired.length) return
+  // ── Go live / finish ──
+  const notFinished = stepsBeforeGoLive(saved)
+  const liveKeysSaved = hasLiveKeys(saved)
+  const needLiveBoxes = !liveKeysSaved || changeLiveKeys
+  const liveKeysStr = `${live.keyId.trim()}|${live.secret.trim()}`
+  const liveKeysOk = !needLiveBoxes || (liveTest.state === 'ok' && liveTest.keys === liveKeysStr)
+
+  const testLiveKeys = async () => {
+    const problems = liveKeyProblems(live.keyId, live.secret)
+    if (Object.keys(problems).length) { setErr(e => ({ ...e, ...problems })); return }
+    setLiveTest({ state: 'testing', keys: '' })
+    try {
+      const res = await fetch('/api/test-razorpay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyId: live.keyId.trim(), keySecret: live.secret.trim() }) })
+      const data = await res.json()
+      setLiveTest({ state: data.ok ? 'ok' : 'fail', keys: liveKeysStr, msg: data.ok ? undefined : (data.error || 'Razorpay did not accept these keys') })
+    } catch { setLiveTest({ state: 'fail', keys: '', msg: 'Could not reach Razorpay. Check the internet connection and try again.' }) }
+  }
+
+  const goLive = async () => {
+    if (saving || notFinished.length) return
+    if (needLiveBoxes) {
+      const problems = liveKeyProblems(live.keyId, live.secret)
+      if (Object.keys(problems).length) { setErr(problems); return }
+      if (!liveKeysOk) { setErr({ live_test: 'Press "Test live keys" first' }); return }
+    }
+    const names = team.filter(m => removeIds.includes(m.id)).map(m => m.full_name || m.email)
+    if (!window.confirm('Open your store to customers now? Real payments will start.' + (names.length ? `\n\nAdmin access will be removed for: ${names.join(', ')}` : ''))) return
     setSaving(true)
     try {
-      const values: Cfg = open ? { [LAUNCH_KEY]: 'live', store_opened_at: new Date().toISOString() } : {}
-      if (await writeRows(values, 'review', { finished: true })) {
-        toast.success(open ? 'Your store is open! Customers can see it within a minute.' : 'Setup saved. Open your store from the dashboard when you are ready.')
+      const values: Cfg = { [LAUNCH_KEY]: 'live', store_opened_at: new Date().toISOString() }
+      if (needLiveBoxes) {
+        values.setup_razorpay_key_id = live.keyId.trim()
+        values.setup_razorpay_key_secret = live.secret.trim()
+        if (live.webhook.trim()) values.setup_razorpay_webhook_secret = live.webhook.trim()
+      }
+      if (!(await writeRows(values, 'review', { finished: true }))) return
+      // The store is open; now take away the ticked helpers' access
+      const failed: string[] = []
+      if (role === 'superadmin') {
+        for (const id of removeIds) if (!(await removeAccess(id, '', true))) failed.push(team.find(m => m.id === id)?.email || id)
+      }
+      if (failed.length) toast.error(`Store is open, but access could not be removed for: ${failed.join(', ')}. Remove it in Staff.`, { duration: 8000 })
+      toast.success('Your store is open! Customers can see it within a minute. Now add your products.', { duration: 6000 })
+      router.push('/dashboard')
+    } finally { setSaving(false) }
+  }
+
+  const finishLater = async () => {
+    setSaving(true)
+    try {
+      if (await writeRows({}, undefined, { finished: true })) {
+        toast.success('Setup saved. Go live from the dashboard when you are ready.')
         router.push('/dashboard')
       }
     } finally { setSaving(false) }
   }
 
-  const removeAccess = async (id: string, label: string) => {
-    if (!window.confirm(`Remove admin access for ${label}? They will no longer be able to log in to this admin panel.`)) return
+  const removeAccess = async (id: string, label: string, silent = false): Promise<boolean> => {
+    if (!silent && !window.confirm(`Remove admin access for ${label}? They will no longer be able to log in to this admin panel.`)) return
     const { data: { session } } = await supabase.auth.getSession()
     const res = await fetch('/api/update-role', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
       body: JSON.stringify({ targetId: id, newRole: 'customer' }),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) { toast.error(data.error || 'Could not remove access'); return }
+    if (!res.ok) { if (!silent) toast.error(data.error || 'Could not remove access'); return false }
     setTeam(tm => tm.filter(x => x.id !== id))
-    toast.success('Access removed')
+    setRemoveIds(r => r.filter(x => x !== id))
+    if (!silent) toast.success('Access removed')
+    return true
   }
 
   const siteUrl = (saved.setup_site_url || '').replace(/\/$/, '')
@@ -500,7 +551,7 @@ function SetupInner() {
           <div className="space-y-4">
             <Note>
               In your Razorpay dashboard go to <strong>Account &amp; Settings → API Keys</strong>, generate a key, and copy the <strong>Key ID</strong> and <strong>Key Secret</strong> here.
-              {' '}Start with <strong>Test mode</strong> keys (rzp_test_…) so you can place a test order; switch to live keys before opening.
+              {' '}Start with <strong>Test mode</strong> keys (rzp_test_…) while you set up. You will paste your <strong>live</strong> keys (rzp_live_…) on the last step, Go live.
               {' '}<a className="underline inline-flex items-center gap-0.5" href="https://dashboard.razorpay.com/app/keys" target="_blank" rel="noopener noreferrer">Open Razorpay <ExternalLink size={11} /></a>
             </Note>
             <Field label="Razorpay Key ID" required error={err.setup_razorpay_key_id}>
@@ -621,57 +672,102 @@ function SetupInner() {
           </div>
         )
       case 'review': {
-        const live = !isComingSoon(saved)
-        const testKeys = !(saved.setup_razorpay_key_id || '').startsWith('rzp_live_')
+        const isLive = !isComingSoon(saved)
         const others = team.filter(m => m.id !== myId)
-        const canOpen = missingRequired.length === 0
+        const ready = notFinished.length === 0
+        const tick = (id: string, on: boolean) => setRemoveIds(r => on ? Array.from(new Set([...r, id])) : r.filter(x => x !== id))
+        if (isLive) return (
+          <Note tone="ok">Your store is open to customers. Add products from <strong>Products → Add product</strong>. You can still use the earlier steps to change your settings.</Note>
+        )
         return (
-          <div className="space-y-5">
-            {live && <Note tone="ok">Your store is open to customers. You can still use these steps to review your settings.</Note>}
-            <div className="divide-y border rounded-lg">
-              {STEPS.filter(s => s.id !== 'review').map(s => {
-                const done = progress.done.includes(s.id)
-                return (
-                  <div key={s.id} className="flex items-center gap-3 p-3">
-                    {done ? <CheckCircle size={16} className="text-green-600" /> : s.required ? <AlertTriangle size={16} className="text-amber-500" /> : <Circle size={16} className="text-gray-300" />}
-                    <span className="flex-1 text-sm">{s.title}</span>
-                    <span className="text-xs text-gray-500">{done ? 'Done' : s.required ? 'Needed' : 'Optional'}</span>
-                    <button type="button" className="text-xs underline text-gray-600" onClick={() => goto(STEPS.findIndex(x => x.id === s.id))}>{done ? 'Edit' : 'Do it'}</button>
+          <div className="space-y-6">
+            {/* 1. Every earlier step finished */}
+            <section>
+              <p className="text-sm font-semibold mb-2">1. Every step finished</p>
+              {ready
+                ? <Note tone="ok">All {STEPS.length - 1} steps are finished. After you go live, the only thing left is adding your products.</Note>
+                : (
+                  <div className="divide-y border rounded-lg">
+                    {notFinished.map(s => (
+                      <div key={s.id} className="flex items-center gap-3 p-3">
+                        <AlertTriangle size={16} className="text-amber-500" />
+                        <span className="flex-1 text-sm">{s.title}{s.required ? '' : ' (optional — save or skip it)'}</span>
+                        <button type="button" className="text-xs underline text-gray-600" onClick={() => goto(STEPS.findIndex(x => x.id === s.id))}>Do it</button>
+                      </div>
+                    ))}
                   </div>
-                )
-              })}
-            </div>
-            {testKeys && progress.done.includes('payments') && (
-              <Note tone="warn">Razorpay is in <strong>test mode</strong>: no real money is taken. Place a test order now, then change to live keys (rzp_live_…) in the Payments step before opening.</Note>
-            )}
-            <div>
-              <p className="text-sm font-medium mb-2">Who can log in to this admin panel</p>
+                )}
+            </section>
+
+            {/* 2. Live payments */}
+            <section className={ready ? '' : 'opacity-50 pointer-events-none'}>
+              <p className="text-sm font-semibold mb-2">2. Live payments</p>
+              {!needLiveBoxes ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm text-green-700 flex items-center gap-1"><Check size={14} /> Live Razorpay keys are in place ({(saved.setup_razorpay_key_id || '').slice(0, 13)}…)</span>
+                  <button type="button" className="text-xs underline text-gray-600" onClick={() => setChangeLiveKeys(true)}>Change</button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <Note>
+                    In Razorpay, switch the dashboard from <strong>Test mode</strong> to <strong>Live mode</strong>, go to <strong>Account &amp; Settings → API Keys</strong>, generate a live key and paste it here. Razorpay must have approved your account for live payments.
+                    {' '}<a className="underline inline-flex items-center gap-0.5" href="https://dashboard.razorpay.com/app/keys" target="_blank" rel="noopener noreferrer">Open Razorpay <ExternalLink size={11} /></a>
+                  </Note>
+                  <Field label="Live Key ID" required error={err.live_key_id}>
+                    <input className="input w-full" name="live_key_id" value={live.keyId} placeholder="rzp_live_..." autoComplete="off"
+                      onChange={e => { setLive(l => ({ ...l, keyId: e.target.value })); setErr(x => { const n = { ...x }; delete n.live_key_id; delete n.live_test; return n }) }} />
+                  </Field>
+                  <Field label="Live Key Secret" required error={err.live_key_secret} hint="Kept private. Never share it with anyone.">
+                    <input className="input w-full" type="password" name="live_key_secret" value={live.secret} autoComplete="new-password"
+                      onChange={e => { setLive(l => ({ ...l, secret: e.target.value })); setErr(x => { const n = { ...x }; delete n.live_key_secret; delete n.live_test; return n }) }} />
+                  </Field>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" className="btn btn-secondary" onClick={testLiveKeys} disabled={liveTest.state === 'testing'}>
+                      {liveTest.state === 'testing' ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />} Test live keys
+                    </button>
+                    {liveTest.state === 'ok' && liveTest.keys === liveKeysStr && <span className="text-sm text-green-700 flex items-center gap-1"><Check size={14} /> Razorpay accepted these live keys</span>}
+                    {liveTest.state === 'fail' && <span className="text-sm text-red-600">{liveTest.msg}</span>}
+                  </div>
+                  {err.live_test && <p className="text-xs text-red-600" role="alert">{err.live_test}</p>}
+                  <Field label="Live webhook secret (recommended)" hint="Webhooks are separate in Live mode. In Razorpay Live mode add the webhook again (same address and events as in the Payments step) and type its secret here.">
+                    <input className="input w-full" type="password" name="live_webhook" value={live.webhook} autoComplete="new-password"
+                      onChange={e => setLive(l => ({ ...l, webhook: e.target.value }))} />
+                  </Field>
+                  {siteUrl && <p className="text-xs text-gray-600">Webhook address: <CopyText text={`${siteUrl}/api/payment-webhook`} /></p>}
+                  {liveKeysSaved && <button type="button" className="text-xs underline text-gray-600" onClick={() => { setChangeLiveKeys(false); setLive({ keyId: '', secret: '', webhook: '' }) }}>Keep the saved live keys</button>}
+                </div>
+              )}
+            </section>
+
+            {/* 3. Helper access */}
+            <section className={ready ? '' : 'opacity-50 pointer-events-none'}>
+              <p className="text-sm font-semibold mb-2">3. Who keeps access to this admin panel</p>
               <div className="divide-y border rounded-lg">
                 <div className="p-3 text-sm flex items-center gap-2"><Check size={14} className="text-green-600" /> You</div>
                 {others.map(m => (
-                  <div key={m.id} className="p-3 text-sm flex flex-wrap items-center gap-2">
-                    <span className="flex-1 min-w-[160px]">{m.full_name || m.email} <span className="text-xs text-gray-500">({m.email} · {m.role})</span></span>
-                    {role === 'superadmin'
-                      ? <button type="button" className="text-xs text-red-600 underline" onClick={() => removeAccess(m.id, m.full_name || m.email)}>Remove access</button>
-                      : <span className="text-xs text-gray-400">Only the owner can remove</span>}
-                  </div>
+                  <label key={m.id} className="p-3 text-sm flex flex-wrap items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name={`remove_${m.id}`} disabled={role !== 'superadmin'} checked={removeIds.includes(m.id)} onChange={e => tick(m.id, e.target.checked)} />
+                    <span className="flex-1 min-w-[160px]">Remove access for {m.full_name || m.email} <span className="text-xs text-gray-500">({m.email} · {m.role})</span></span>
+                  </label>
                 ))}
               </div>
-              <p className="text-xs text-gray-500 mt-1">If a Bazaarly helper account is listed and you no longer need help, remove its access here.</p>
-            </div>
-            {!live && (
-              <div className="flex flex-wrap gap-3 pt-2">
-                <button type="button" className="btn btn-primary" disabled={!canOpen || saving} onClick={() => finish(true)}>
-                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Store size={14} />} Open my store
-                </button>
-                <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => finish(false)}>Finish setup, open later</button>
-              </div>
-            )}
-            {!live && !canOpen && (
-              <p className="text-xs text-gray-500">
-                To open, finish: {missingRequired.map(s => s.title).join(', ')}.
+              <p className="text-xs text-gray-500 mt-1">
+                {others.length === 0 ? 'Only you can log in.' : role === 'superadmin'
+                  ? 'Ticked accounts lose access when you go live. Bazaarly helper accounts are ticked for you.'
+                  : 'Only the owner can remove access. The owner can do it later in Staff.'}
               </p>
-            )}
+            </section>
+
+            <div className="flex flex-wrap gap-3 pt-3 border-t">
+              <button type="button" className="btn btn-primary" disabled={!ready || !liveKeysOk || saving} onClick={goLive}>
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <Rocket size={14} />} Go live — open my store
+              </button>
+              {!progress.finished && (
+                <button type="button" className="btn btn-secondary" disabled={saving} onClick={finishLater}>Finish setup, go live later</button>
+              )}
+            </div>
+            {!ready && <p className="text-xs text-gray-500">To go live, finish: {notFinished.map(s => s.title).join(', ')}.</p>}
+            {ready && !liveKeysOk && <p className="text-xs text-gray-500">To go live, paste your live Razorpay keys and press “Test live keys”.</p>}
           </div>
         )
       }
@@ -710,7 +806,7 @@ function SetupInner() {
         </nav>
 
         <div className="card p-5 sm:p-6">
-          <p className="text-xs text-gray-400 mb-1">Step {stepIdx + 1} of {STEPS.length}{step.required ? '' : ' · optional'}</p>
+          <p className="text-xs text-gray-400 mb-1">Step {stepIdx + 1} of {STEPS.length}{step.required || step.id === 'review' ? '' : ' · optional'}</p>
           <h2 className="text-lg font-semibold text-gray-900">{step.title}</h2>
           <p className="text-sm text-gray-600 mb-5">{step.intro}</p>
           {body}

@@ -20,6 +20,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  themeColor: '#8B1A2B',
 }
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,6 +28,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: `${brandName} — Admin Panel`,
     description: `Admin Panel for ${brandName}`,
+    // Phone app (see app/manifest.ts): iPhone home-screen icon and full-screen mode
+    icons: { apple: '/app-icon/180.png' },
+    appleWebApp: { capable: true, title: 'Admin', statusBarStyle: 'default' },
   }
 }
 
