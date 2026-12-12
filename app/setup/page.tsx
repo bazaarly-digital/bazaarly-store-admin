@@ -117,7 +117,6 @@ function SetupInner() {
   const [srTest, setSrTest] = useState<{ state: TestState; keys: string; msg?: string }>({ state: 'idle', keys: '' })
   const [uploading, setUploading] = useState(false)
   const [team, setTeam] = useState<{ id: string; email: string; full_name: string; role: string }[]>([])
-  const [productCount, setProductCount] = useState(0)
   const [policyOpen, setPolicyOpen] = useState<PolicyKey | null>(null)
 
   const step = STEPS[stepIdx]
@@ -135,10 +134,9 @@ function SetupInner() {
       setRole(r)
       if (!ADMIN_ROLES.includes(r)) { setLoading(false); return }
       setAllowed(true)
-      const [{ data: rows, error }, { data: staff }, { count }] = await Promise.all([
+      const [{ data: rows, error }, { data: staff }] = await Promise.all([
         supabase.from('site_config').select('key,value'),
         supabase.from('profiles').select('id, email, full_name, role').in('role', ['staff', 'manager', 'admin', 'superadmin']).order('created_at'),
-        supabase.from('products').select('id', { count: 'exact', head: true }),
       ])
       if (error) { toast.error('Could not load settings: ' + error.message); setLoading(false); return }
       const c: Cfg = {}
@@ -148,7 +146,6 @@ function SetupInner() {
       for (const [k, v] of Object.entries(STARTING_VALUES)) if (!draft[k]) draft[k] = v
       setD(draft)
       setTeam((staff as any[]) || [])
-      setProductCount(count || 0)
       const p = readProgress(c)
       const wanted = STEPS.findIndex(s => s.id === params.get('step'))
       const firstOpen = STEPS.findIndex(s => s.id !== 'review' && !p.done.includes(s.id))
@@ -274,7 +271,7 @@ function SetupInner() {
   // ── Open the store / finish ──
   const missingRequired = STEPS.filter(s => s.required && !progress.done.includes(s.id))
   const finish = async (open: boolean) => {
-    if (open && (missingRequired.length || productCount === 0)) return
+    if (open && missingRequired.length) return
     setSaving(true)
     try {
       const values: Cfg = open ? { [LAUNCH_KEY]: 'live', store_opened_at: new Date().toISOString() } : {}
@@ -627,7 +624,7 @@ function SetupInner() {
         const live = !isComingSoon(saved)
         const testKeys = !(saved.setup_razorpay_key_id || '').startsWith('rzp_live_')
         const others = team.filter(m => m.id !== myId)
-        const canOpen = missingRequired.length === 0 && productCount > 0
+        const canOpen = missingRequired.length === 0
         return (
           <div className="space-y-5">
             {live && <Note tone="ok">Your store is open to customers. You can still use these steps to review your settings.</Note>}
@@ -643,11 +640,6 @@ function SetupInner() {
                   </div>
                 )
               })}
-            </div>
-            <div className="border rounded-lg p-3 flex items-center gap-3">
-              {productCount > 0 ? <CheckCircle size={16} className="text-green-600" /> : <AlertTriangle size={16} className="text-amber-500" />}
-              <span className="flex-1 text-sm">{productCount > 0 ? `${productCount} product${productCount === 1 ? '' : 's'} added` : 'No products yet — add at least one before opening'}</span>
-              <a href="/products/new" className="text-xs underline text-gray-600">Add product</a>
             </div>
             {testKeys && progress.done.includes('payments') && (
               <Note tone="warn">Razorpay is in <strong>test mode</strong>: no real money is taken. Place a test order now, then change to live keys (rzp_live_…) in the Payments step before opening.</Note>
@@ -677,7 +669,7 @@ function SetupInner() {
             )}
             {!live && !canOpen && (
               <p className="text-xs text-gray-500">
-                To open: {[...missingRequired.map(s => s.title), ...(productCount === 0 ? ['add a product'] : [])].join(', ')}.
+                To open, finish: {missingRequired.map(s => s.title).join(', ')}.
               </p>
             )}
           </div>
