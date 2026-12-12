@@ -9,7 +9,7 @@ import { SHOP_TYPE, SHOP_TYPES, SHOP_PRESETS, SHOP_PROFILE } from '@/lib/shop-te
 import {
   STEPS, Cfg, LAUNCH_KEY, PROGRESS_KEY, readProgress, isComingSoon, validateStep, passwordProblem,
   cleanForSave, suggestShortName, normaliseIndianMobile, POLICY_PAGES, PolicyKey, policyTemplate,
-  policyTitle, htmlText, stepsBeforeGoLive, hasLiveKeys, liveKeyProblems, isBazaarlyHelper,
+  policyTitle, htmlText, stepsBeforeGoLive, hasLiveKeys, liveKeyProblems, isBazaarlyHelper, pickupPincodeOf,
 } from '@/lib/setup'
 import {
   Check, CheckCircle, Circle, Loader2, Eye, EyeOff, ChevronLeft, ChevronRight, Upload,
@@ -607,6 +607,10 @@ function SetupInner() {
             </Field>
             <Field label="Shiprocket API password" error={err.setup_shiprocket_password}>
               <Secret k="setup_shiprocket_password" d={d} set={set} err={err} />
+            </Field>
+            <Field label="Pickup PIN code" error={err.shiprocket_pickup_pincode}
+              hint={pickupPincodeOf({ ...d, shiprocket_pickup_pincode: '' }) ? `Where Shiprocket collects your parcels. Leave empty to use ${pickupPincodeOf({ ...d, shiprocket_pickup_pincode: '' })} from your shop address.` : 'Where Shiprocket collects your parcels, e.g. 560004.'}>
+              <Text k="shiprocket_pickup_pincode" d={d} set={set} err={err} inputMode="numeric" />
             </Field>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className="btn btn-secondary" onClick={testShiprocket} disabled={srTest.state === 'testing'}>

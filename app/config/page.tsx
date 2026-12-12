@@ -183,6 +183,13 @@ const SETUP_GROUPS = [
         secret: true,
         help: 'Password for the Shiprocket API user.',
       },
+      {
+        key: 'shiprocket_pickup_pincode',
+        label: 'Pickup PIN code',
+        placeholder: '560004',
+        secret: false,
+        help: 'Where Shiprocket collects your parcels; used to check delivery to each customer PIN code. Leave empty to use the PIN code in your shop address.',
+      },
     ],
   },
   {

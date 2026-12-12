@@ -64,7 +64,7 @@ export const STEPS: StepDef[] = [
            'default_gst_rate', 'enquiry_above_amount'],
     intro: 'Customers pay through your own Razorpay account; the money goes straight to your bank.' },
   { id: 'shiprocket', title: 'Shiprocket (optional)', short: 'Shiprocket', required: false,
-    keys: ['shiprocket_email', 'setup_shiprocket_password'],
+    keys: ['shiprocket_email', 'setup_shiprocket_password', 'shiprocket_pickup_pincode'],
     intro: 'If you use Shiprocket to send parcels, connect it here. You can skip this and ship yourself.' },
   { id: 'pages', title: 'Optional pages', short: 'Pages', required: false,
     keys: ['page_weavers_enabled', 'page_fabric_guide_enabled', 'page_lookbook_enabled'],
@@ -76,6 +76,14 @@ export const STEPS: StepDef[] = [
   { id: 'review', title: 'Go live', short: 'Go live', required: false, keys: [],
     intro: 'The last step. Every earlier step must be finished; then switch to live payments and open your store. After this, the only thing left is adding your products.' },
 ]
+
+/** Where Shiprocket picks up parcels: the setting, else the PIN code in the shop address */
+export function pickupPincodeOf(c: Cfg): string {
+  const own = String(c.shiprocket_pickup_pincode || '').trim()
+  if (/^[1-9]\d{5}$/.test(own)) return own
+  const m = String(c.business_address || '').match(/\b[1-9]\d{5}\b/)
+  return m ? m[0] : ''
+}
 
 // ── Field checks ───────────────────────────────────────────────────
 const t = (v: string | undefined) => String(v ?? '').trim()
@@ -170,6 +178,8 @@ export function validateStep(id: string, c: Cfg): Record<string, string> {
         need('shiprocket_email', 'Enter the Shiprocket API user email'); optEmail('shiprocket_email')
         need('setup_shiprocket_password', 'Enter the Shiprocket API user password')
       }
+      if (t(c.shiprocket_pickup_pincode) && !/^[1-9]\d{5}$/.test(t(c.shiprocket_pickup_pincode)))
+        e.shiprocket_pickup_pincode = 'A 6-digit PIN code, e.g. 560004'
       break
     case 'policies':
       for (const k of ['shipping_content', 'policy_content', 'privacy_content', 'terms_content'])
