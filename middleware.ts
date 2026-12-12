@@ -69,6 +69,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/banners':          'banners',
   '/categories':       'categories',
   '/config':           'config',
+  '/setup':            'config',
   '/coupons':          'coupons',
   '/customers':        'customers',
   '/flash-sales':      'coupons',

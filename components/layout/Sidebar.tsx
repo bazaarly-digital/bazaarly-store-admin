@@ -9,7 +9,7 @@ import {
   Menu, X, BarChart2, PackagePlus, RefreshCcw, FileText, Star,
   ShieldCheck, ChevronDown, ChevronRight,
   Camera, Sparkles, BookOpen, UserCircle2, Zap,
-  Smartphone, PhoneCall, BarChart } from 'lucide-react'
+  Smartphone, PhoneCall, BarChart, Rocket } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { SHOP_TYPE } from '@/lib/shop-text'
@@ -62,6 +62,7 @@ const STORE_GROUPS = [
       { label: 'Notifications',href: '/notifications', icon: Bell,            permission: 'notifications' },
       { label: 'Staff',        href: '/staff',         icon: UserCog,         permission: 'staff' },
       { label: 'Permissions',  href: '/permissions',   icon: ShieldCheck,     permission: 'permissions' },
+      { label: 'Setup',        href: '/setup',         icon: Rocket,          permission: 'config' },
       { label: 'Config',       href: '/config',        icon: Settings,        permission: 'config' },
       { label: 'Reset Data',   href: '/reset',         icon: RefreshCcw,      permission: 'reset' },
     ]

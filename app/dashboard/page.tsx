@@ -4,6 +4,7 @@ import AdminLayout from '@/components/layout/AdminLayout'
 import { supabase } from '@/lib/supabase'
 import { ShoppingBag, Users, Package, TrendingUp, Clock, Check, Truck, RefreshCw, Star } from 'lucide-react'
 import Link from 'next/link'
+import LaunchChecklist from '@/components/LaunchChecklist'
 import toast from 'react-hot-toast'
 
 const STATUS_COLORS: Record<string, string> = {
@@ -121,6 +122,7 @@ export default function DashboardPage() {
   return (
     <AdminLayout>
       <div>
+        <LaunchChecklist />
         {/* Header */}
         <div className="page-header mb-8">
           <div>

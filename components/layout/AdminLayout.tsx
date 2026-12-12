@@ -59,6 +59,7 @@ function MobileTopBar({ unreadCount }: { unreadCount: number }) {
     : pathname.startsWith('/permissions') ? 'Permissions'
     : pathname.startsWith('/notifications') ? 'Notifications'
     : pathname.startsWith('/config') ? 'Config'
+    : pathname.startsWith('/setup') ? 'Setup'
     : pathname.startsWith('/pages') ? 'Pages'
     : pathname.startsWith('/reset') ? 'Reset Data'
     : pathname.startsWith('/lookbook') ? 'Lookbook'
