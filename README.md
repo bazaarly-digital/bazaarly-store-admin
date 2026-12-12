@@ -3,7 +3,7 @@
 This repository is `bazaarly-digital/bazaarly-store-admin` (moved from `sujay1816/skss-admin` in December 2026).
 Its partner repository is `bazaarly-digital/bazaarly-store`. Setup steps: see `SETUP.md` in bazaarly-store.
 The notes below are an older audit fix package, kept for reference.
-Deploys: Vercel builds every push to `main` (reconnected to this repository on 11 Dec 2026).
+Deploys: Vercel builds every push to `main` (reconnected to this repository on 11 Dec 2026; Vercel app installed on bazaarly-digital 12 Dec 2026).
 
 ---
 
