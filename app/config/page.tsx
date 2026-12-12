@@ -851,7 +851,7 @@ export default function ConfigPage() {
                 These keys are read by your storefront and admin panel at runtime from the Supabase database.
                 The app checks this table on every relevant API call, so changes here take effect immediately — no redeployment needed.
                 Secret fields are masked in this UI but stored as plain text in your Supabase <code className="bg-gray-100 px-1 rounded">site_config</code> table.
-                Run <code className="bg-gray-100 px-1 rounded">supabase/security-fix.sql</code> (in the storefront repo) so the public can never read secret keys. The Supabase Service Role Key must be set only in Vercel environment variables, never here.
+                Set up the database with <code className="bg-gray-100 px-1 rounded">supabase/install.sql</code> (in the storefront repo) so the public can never read secret keys. The Supabase Service Role Key must be set only in Vercel environment variables, never here.
               </p>
             </div>
           </div>
